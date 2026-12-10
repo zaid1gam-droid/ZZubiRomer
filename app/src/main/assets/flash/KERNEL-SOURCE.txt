@@ -1,0 +1,30 @@
+ssmk_can_tp_sh7058.bin: the flashing kernel ZZubiRomer uploads to the ECU's RAM
+=================================================================================
+
+What it is
+  FastECU's "SH7058 Denso CAN-TP kernel" ("FastECU Subaru SH7058 iso15765 Kernel v1.00").
+  It runs in the ECU (Renesas SH7058S), not on the phone. ZZubiRomer sends it to the ECU's
+  RAM at 0xFFFF3000 during a flash or compare, exactly as FastECU's "subarucan" method does.
+
+Authors and licence
+  (c) fenugrec (nisprog / npkern), rimwall and the FastECU contributors (miikasyvanen).
+  GNU General Public License version 3 or (at your option) any later version.
+
+Corresponding source code (GPL v3 section 6)
+  https://github.com/miikasyvanen/FastECU-kernels/tree/686043e2b11ef0d9097dbdc3ad96231dc07fff5b
+  Built by compile.sh as:  build "SH7058 Denso CAN-TP kernel" SH7058 CAN_TP FLASH
+  with the Makefile and ldscripts/lkr_subaru_7058.ld at that commit (needs sh-elf-gcc).
+
+Which binary this is
+  This file is the prebuilt kernels/ssmk_can_tp_sh7058.bin from that FastECU-kernels commit,
+  byte for byte. FastECU's own repository ships the identical file at commit
+  2b7830156de3ada116583f83a5ecee87c9a06c5c (kernels/ssmk_can_tp_sh7058.bin).
+  It was not rebuilt from source for ZZubiRomer because no SuperH cross-compiler was
+  available when the flasher was written (9 Dec 2026). Rebuilding it and comparing is a to-do.
+
+  Size     4692 bytes
+  SHA-256  65EFD454C3B1919CEA19615F5992983E97BB9CB28C76D42F397135308D2166FE
+  The app checks this hash before every upload and refuses a kernel that differs.
+
+Not used
+  EcuFlash's own kernel (Tactrix) is not used, copied or extracted.

@@ -1,0 +1,26 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+.kotlin/
+# Built apps go on the Releases page
+dist/
+*.apk
+*.aab
+# Signing keys and car logs
+*.jks
+*.keystore
+keystore.properties
+romraiderlog_*.csv
+romraiderDTC_*.csv
+romraiderLTV_*
+# ROM images stay out of the repo; the flashing kernel (GPL v3, FastECU) is the one exception
+*.bin
+*.hex
+!app/src/main/assets/flash/ssmk_can_tp_sh7058.bin

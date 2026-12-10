@@ -1,0 +1,739 @@
+# ZZubiRomer user manual
+
+ZZubiRomer shows and records live data from a Subaru's engine computer (ECU) on an Android phone,
+using a Tactrix OpenPort 2.0 cable. It began as an unofficial port of the RomRaider logger and adds a ROM editor and ECU flashing.
+
+It has been tested on one car: a 2014 EDM Impreza STI with a Samsung S25+. Other Subarus may work
+but haven't been tried. The screenshots use simulated data.
+
+## Contents
+
+1. [Safety](#1-safety)
+2. [What you need](#2-what-you-need)
+3. [Install](#3-install)
+4. [Quick start](#4-quick-start)
+5. [Connect tab](#5-connect-tab)
+6. [Parameters tab](#6-parameters-tab)
+7. [Dashboard tab](#7-dashboard-tab)
+8. [Alarms and warnings](#8-alarms-and-warnings)
+9. [Live graphs](#9-live-graphs)
+10. [Recording](#10-recording)
+11. [Diagnostics tab](#11-diagnostics-tab)
+12. [Performance tab](#12-performance-tab)
+13. [Saved files](#13-saved-files)
+14. [Skins](#14-skins)
+15. [Troubleshooting](#15-troubleshooting)
+16. [Glossary](#16-glossary)
+
+## 1. Safety
+
+- **Don't operate the phone while driving.** Set everything up while parked, mount the phone, and
+  let it record. Alarms are there so you don't have to watch the screen.
+- Logging only reads from the ECU. The one feature that changes it is **Clear codes**, which
+  resets the ECU. See [Clear codes](#clear-codes). ZZubiRomer can also compare and test-write a
+  ROM; real writes are for bench testing only. See [Flash (beta)](#flash-beta).
+- Alarms and warnings are an aid, not engine protection. They can be late, or missed if the
+  connection drops.
+- The app comes with no warranty. Have a qualified tuner interpret anything that worries you.
+
+## 2. What you need
+
+- A phone with **Android 10 or newer** that supports USB OTG (USB host)
+- A **Tactrix OpenPort 2.0**. Other cables and Bluetooth adapters aren't supported.
+- A **USB data cable** from the phone to the OpenPort, or an OTG adapter with the OpenPort's own
+  cable. Charge-only cables don't work.
+- The OpenPort's **micro-SD card taken out**
+- Optional, for a wideband or gauge (see [Plugins](#plugins)): a **USB-to-serial adapter** and a
+  **USB-C hub** (data, not charge-only) so the OpenPort and the adapter plug in together
+
+## 3. Install
+
+1. Copy the newest `ZZubiRomerV<version>.apk` (the number is its version) to the phone and open it.
+2. If Android asks, allow installing apps from that source, then press **Install**.
+3. Open the app. Allow notifications: the notification shows that logging is running and has a
+   **Disconnect** button.
+
+The logger and ECU definitions are already inside the app, so there's nothing else to load.
+
+**Updating:** install the new APK over the old one. Your settings are kept. If Android refuses, the
+APK was signed on a different computer. You'd have to uninstall first, which loses your settings but
+not the saved logs.
+
+**Coming from RR Logger:** ZZubiRomer is the same app under a new name, so it installs as a new app
+next to RR Logger and starts with default settings. Load your old profile with **Profile → Browse**
+(see [Profile](#profile)), then uninstall RR Logger when you're happy. Old logs stay in
+`Download/RRLogger`; new ones go to `Download/ZZubiRomer`.
+
+## 4. Quick start
+
+1. Plug the OpenPort into the car's OBD port and the phone. Turn the **ignition on** (the engine can
+   be off or running).
+2. On **Connect**, choose a connection and press **Connect**. Allow USB access when asked. The
+   status at the top changes to **Connected**.
+3. On **Parameters**, tick what you want to see.
+4. On **Dashboard**, watch the values. Press **Record** to save them and **Stop** to finish.
+5. Find the log in the phone's `Download/ZZubiRomer` folder.
+6. When you're done, press **Disconnect** on the Connect tab before unplugging the cable.
+
+## 5. Connect tab
+
+<img src="docs/images/connect.png" width="280" alt="Connect tab">
+
+### Connection
+
+| Option | What it reads | Speed | Use it when |
+|---|---|---|---|
+| **K-line** | Standard and Extended | Slowest | The car doesn't support the others, or as a fallback |
+| **CAN** | Standard. The ECU may refuse Extended ones. | Fast | You don't need Extended parameters |
+| **CAN + K-line** | Standard over CAN and Extended over K-line | Fast; Extended values update less often | The car supports both |
+
+As a guide, most Subarus before about 2008 need **K-line**. On the test car, CAN reads no Extended
+parameters and **CAN + K-line** is the best choice, at about 80 rows a second with 13 parameters. If
+K-line can't be opened in that mode, the app carries on over CAN alone.
+
+Change the connection while disconnected.
+
+### Fast poll
+
+The ECU streams values instead of being asked each time, for about twice the speed on K-line. Leave
+it on. It isn't used on CAN, or when you select too many parameters for one K-line request (about 40
+bytes' worth).
+
+### Continue log after ignition off
+
+Decides what happens to a recording when the car is switched off. See
+[Switching the car off](#switching-the-car-off).
+
+### Rear defogger starts the log
+
+Lets you start and stop recording from the driver's seat with the rear defogger button, as in
+RomRaider. See [Recording with the rear defogger](#recording-with-the-rear-defogger).
+
+### Connecting
+
+- **Connect**, at the top right, opens the cable and the ECU. If it fails, the reason is shown and the button becomes
+  **Retry**.
+- Once connected, the ECU ID is shown with a **Disconnect** button.
+- Logging carries on with the screen off or another app open. The notification shows the speed and
+  the rows recorded.
+
+### Plugins
+
+Wideband controllers and gauges, read alongside the ECU, as in RomRaider's **Plugins** menu. They
+connect through a USB-to-serial adapter (Prolific, FTDI, CH340, CP210x), not through the OpenPort.
+
+**Setting up (for example an Innovate LC-1):**
+1. Plug a USB-C hub into the phone. Plug the OpenPort and the USB-to-serial adapter into the hub.
+2. Connect the LC-1's serial cable to the adapter.
+3. On **Connect**, under **Plugins**, check the adapter is listed (press **Refresh** if you plugged it
+   in after opening the app). Press **Choose…** and turn on **Innovate Wideband AFR**.
+4. Press **Connect**. Allow USB access for the adapter when asked. The plugin's line says
+   **Reading from …** once values arrive.
+5. On **Parameters**, tick its sensor under **External sensors**.
+
+- Plugins run only while the app is connected to the ECU.
+- **Choose…** lists every plugin; **Hide list** shows only those turned on.
+- With more than one adapter plugged in, pick which one each plugin uses from the menu under it.
+- **Phidget InterfaceKit** can't be turned on: it needs Phidget's own driver, which has no Android
+  version.
+- Only the Innovate plugin has been tried with real hardware. Plugins aren't saved in profiles.
+
+What the line under a plugin means:
+
+| Message | Meaning |
+|---|---|
+| Starts when you connect | It's on; it'll start with the ECU connection |
+| Reading from … | Values are arriving |
+| Data is coming, but no readings yet (warming up?) | The device is sending, but no usable value yet. The LC-1 does this while its sensor heats up. |
+| The device says: … | The controller is sending, but not a reading: warming up, in free air, needing a free-air calibration, or an error code. The Log has the details. |
+| Nothing from the device on … | The adapter is open but nothing arrives: check the wiring and that the device is powered |
+| No USB-to-serial adapter found | Check the hub and adapter, then press Refresh |
+
+### Profile
+
+<img src="docs/images/profile.png" width="280" alt="Profile card">
+
+A profile keeps everything you've set up: the connection options, the selected parameters and their
+order and units, alarms, redlines, dial scales and the look. It doesn't include the definition files.
+
+- **Save** asks for a name and writes it to `Download/ZZubiRomer/profiles`. Saving under a name that
+  exists replaces it.
+- **Load** lists the profiles saved on this phone. **Browse** opens one from anywhere else, such as a
+  profile someone sent you, or one from before the app was reinstalled. Profiles saved by RR Logger,
+  this app's old name (`.rrprofile` files in `Download/RRLogger/profiles`), open with **Browse** too.
+  Loading replaces your current
+  settings. Disconnect first.
+
+The name shown is the profile last saved or loaded. Changes you make afterwards aren't in it until you
+save again.
+
+### Logger definition
+
+The list of parameters and trouble codes the app knows. **Default** is RomRaider's
+`logger_STD_EN_v370.xml`. **+ Logger file** loads another `logger_*.xml` from the phone. Both are
+available only while disconnected.
+
+### Log
+
+The last messages, newest at the bottom: connections, recordings, alarms (in red) and errors. It's cleared
+when the app closes. To share it, long-press the text, select it and copy.
+
+## 6. Parameters tab
+
+<img src="docs/images/parameters.png" width="280" alt="Parameters tab">
+
+- **Tick** a parameter to show and record it. Fewer parameters give a faster rate.
+- **Search** by name, or by exact id such as `P8`.
+- **Only this ECU's parameters** lists what the connected ECU (or the last one, when offline)
+  should support. Turn it off to see everything in the definition.
+- **Scan ECU** reads each listed parameter and hides the ones the ECU won't answer. The result is
+  remembered for that ECU and that connection type. Stop recording first.
+- Tap a **section heading** to minimise or expand it, or use **Minimise all** and **Expand all**.
+- **Clear** unticks everything.
+
+The selection can't be changed while recording, because the file's columns are fixed.
+
+**Types of parameter**
+- **Standard:** common values such as rpm and coolant temperature
+- **Extended** (names ending in `*`): values read from memory addresses specific to your ECU
+- **Calculated:** worked out from others, such as Volumetric Efficiency
+- **Switches:** on or off
+- **External sensors:** values from the [Plugins](#plugins), such as a wideband's AFR. They're always
+  listed. A ticked one shows "—" until its plugin is turned on and sending. They don't slow the ECU
+  parameters.
+
+**How many to tick**
+
+Each parameter is read in turn, so the more you tick, the less often each one is read. Twice as
+many parameters means about half the samples per second for each.
+
+- **For tuning logs** (fuelling, knock): tick only what you'll look at, usually 10 to 20. Fast
+  events such as knock are easier to catch at a higher rate.
+- **Extended parameters** come over K-line, which is much slower than CAN. A few are fine, but each
+  one costs more than a standard one. In CAN + K-line mode they're read separately, so they slow
+  each other rather than the CAN parameters.
+- **Calculated parameters** are worked out from others, which are read too.
+- Watch the samples per second at the top of the Dashboard. If it drops a lot, untick something.
+
+## 7. Dashboard tab
+
+| Dials | Tiles | Night |
+|---|---|---|
+| <img src="docs/images/dials.png" width="240" alt="Dials"> | <img src="docs/images/tiles.png" width="240" alt="Tiles"> | <img src="docs/images/night.png" width="240" alt="Night mode"> |
+
+The top line shows samples per second. In CAN + K-line mode with Extended parameters selected, it
+shows both rates.
+
+| Control | What it does |
+|---|---|
+| **Share** (next to Record) | Opens `Download/ZZubiRomer` to pick logs, then Android's share menu. Hold a file to select several. |
+| **Connect** | Shown in place of Record until the app is connected. Connects with the cable and mode chosen on the Connect tab. |
+| **Record / Stop** | Starts and stops a recording |
+| **Graph** | Live graphs instead of gauges ([section 9](#9-live-graphs)) |
+| **Dials** | On: round gauges. Off: tiles. |
+| **Night** | Black and amber, with the screen dimmed while the Dashboard is open |
+| **Reset** | Clears MIN, MAX, the graph history and highlighted alarms |
+
+**Holding the phone sideways**
+
+<img src="docs/images/sideways.png" width="560" alt="Dashboard held sideways">
+
+The tabs move to the left edge and the logo is left out, so the gauges or graphs get most of the screen.
+The dot at the top left shows the connection. Graphs sit two across, and a combined graph has its names beside
+it. You can turn the phone while recording.
+
+**Arranging the gauges**
+- **Hold a gauge and drag it** to a new place, like an icon on the home screen. Drag to the top or bottom
+  edge to scroll. The order is saved, and new recordings use it for their columns.
+- To pick a gauge up, hold its dial or name, not the alarm switch below it.
+
+**Not connected:** the selected gauges still show, so you can arrange them and set alarms, scales and
+units. With **Graph** on, the graphs show the end of the last session, until you connect again, press
+Reset or close the app.
+
+**On each gauge**
+- **Tap** it to change units, for example °F to °C. Units can also change during a recording, but the
+  column heading won't, so set them first.
+- **The dial's scale** comes from the definition. Where it gives none, such as for engine speed, the app
+  uses a usual one and widens it if a value goes past it. **Reset** puts it back. It never
+  sets a redline by itself.
+- **To set the scale yourself,** hold the gauge without moving, let go, and enter a **Minimum** and **Maximum** under **Dial
+  scale**, then **Save**. Use **+/−** for negative numbers. **Automatic scale** goes back. It's kept per gauge and units, and also applies to
+  the bar on a tile. A scale you set doesn't widen: past its end, the needle stays at the end.
+- **MIN** and **MAX** are the lowest and highest values since you connected or pressed Reset.
+- The **switch at the bottom** turns the alarm on or off. Tap its text, or **hold the gauge
+  and let go**, to set the alarm or redline.
+- Switch parameters show a green (**ON**) or red (**OFF**) light, and have no MIN, MAX or alarm.
+- **N/A** means the ECU refuses that parameter, or there's no recent value. **—** means no reading yet.
+
+The screen doesn't lock by itself while this tab is showing, unless you press the power button. On the other
+tabs, the phone's normal screen timeout applies; logging carries on with the screen off.
+
+## 8. Alarms and warnings
+
+<img src="docs/images/alarm.png" width="280" alt="Alarm window">
+
+### Setting an alarm
+
+1. Tap **Set alarm** under a gauge, or hold the gauge and let go.
+2. Turn **Alarm** on and choose **Above** or **Below**.
+3. Enter the **Threshold**. Use **+/−** for a negative value.
+4. Choose whether to **Beep**, then press **Save**.
+
+Examples:
+
+| Parameter | Setting | Warns when |
+|---|---|---|
+| Engine Speed | Above 6500 rpm | The engine goes over 6500 rpm |
+| Feedback Knock Correction | Below -1.4 degrees | More than 1.4° of timing is pulled |
+| Coolant Temperature | Above 220 F | The engine is running hot |
+
+These are examples only. Ask your tuner what suits your car.
+
+When it goes off, the gauge flashes red for at least a second, the beep repeats while the value is
+past the threshold, and the Log gets a line (at most one every 10 seconds per parameter). An alarm
+goes off only **past** the threshold, not exactly on it.
+
+The gauge then **stays highlighted until you press Reset**, so you can see afterwards what went off, even
+once you've disconnected. Changing the alarm or turning it off also clears it.
+
+Alarms belong to a parameter **and its units**. If you change a gauge from °F to °C, set its alarm
+again for °C. Both are remembered.
+
+### Beep
+
+The beep always plays from the **phone's own speaker**, even with Bluetooth connected, at the **media
+volume**. Turn that up first.
+
+### Redline and knock warnings
+
+**Nothing warns by itself.** Every alarm and warning is off until you set it.
+
+A redline is a quieter alternative to an alarm: the gauge flashes red at its value or above, without a
+beep, a Log line or staying highlighted. Hold the gauge, let go, turn on **Redline warning** (with **Alarm** off) and
+enter the **Redline**. The text under the gauge then shows it.
+
+On a parameter with "knock" in its name, the switch is **Redline and knock warning**. With it on, the gauge
+also flashes as soon as the value goes negative, meaning the ECU is pulling timing. The redline can
+be left empty.
+
+An alarm that's on takes the place of both.
+
+## 9. Live graphs
+
+| Separate | Combined |
+|---|---|
+| <img src="docs/images/graph.png" width="260" alt="Separate graphs"> | <img src="docs/images/combined.png" width="260" alt="Combined graph"> |
+
+Turn on **Graph** on the Dashboard.
+
+- **Last 30 s:** tap it to change between 10, 30, 60 and 120 seconds.
+- **Combine:** up to 8 lines in one graph, each with its **own scale**, so heights can't be compared
+  between lines. Tap a name to hide its line.
+- **Pause:** freezes the picture. Logging and recording carry on. **Resume** goes back to live.
+- **Tap or drag sideways** on a graph to read the values at that moment. Tap again to clear.
+- On separate graphs, an alarm's threshold is a dashed red line when it's in view. Tap a graph's
+  name to change its units.
+
+## 10. Recording
+
+1. Connect, tick your parameters and set their units.
+2. Press **Record** on the Dashboard. The row count appears in red.
+3. Press **Stop** to save. Disconnecting also saves.
+
+The file is written to the phone every second, so little is lost if Android closes the app.
+
+### Switching the car off
+
+The **Continue log after ignition off** switch on the Connect tab decides what happens.
+
+**Off (the default):** the log is saved and recording stops. Once the ECU stops answering, the app
+disconnects.
+
+**On:** the log pauses, and continues in the **same file** when the car is back on.
+- While the ECU is silent, the status shows **Car off**. The log waits for up to an hour, then is
+  saved.
+- To finish early, press **Stop** on the Dashboard or **Save and disconnect** on the Connect tab.
+- The time column keeps counting, so you'll see a jump in the file.
+- After a longer stop, it can take about 3 seconds to resume, so the engine start may be missed.
+
+"Switched off" means the engine stopped for 1 second, the ignition switch reads off, or the ECU or
+cable stopped answering. **A stall counts too.** Having the ignition on without starting the engine
+doesn't end a recording.
+
+### Recording with the rear defogger
+
+Turn on **Rear defogger starts the log** on the Connect tab. Then, while connected:
+- **Defogger on** starts recording the ticked parameters, just like pressing **Record**.
+- **Defogger off** saves the log.
+
+Things to know:
+- The app watches the Rear Defogger Switch (S20) by itself, so you don't have to tick it.
+- If the defogger is already on when you connect, recording starts straight away.
+- **Record** and **Stop** still work. A log you started or stopped by hand is left alone until you
+  next press the defogger button.
+- Many cars switch the defogger off by themselves after a while (often about 15 minutes), which
+  also saves the log. Press it again to start a new one.
+- The console says whether the ECU gives the switch. If it doesn't, the option does nothing.
+
+### Reading the file
+
+- It's a CSV file in RomRaider's format, for RomRaider, MegaLogViewer or Excel.
+- The first column is time in **milliseconds** since the start. Switches are 1 or 0.
+- In CAN + K-line mode, Extended values update less often than the rest, so they repeat over several
+  rows. For up to about half a second after the car restarts, they can be from before the stop.
+- Volumetric Efficiency can spike when the engine stops or the throttle opens suddenly.
+
+## 11. Diagnostics tab
+
+Connect first. The ignition must be on.
+
+### Read codes
+
+Lists the trouble codes that are set. **Current** means the fault is present now; **Stored** means
+it's kept in memory. **Save** writes the result to a file, even when no codes are set.
+
+### Clear codes
+
+> **This resets the ECU.** It clears the trouble codes **and all learned values**: IAM, knock
+> learning, A/F learning and idle. The car may run differently until it relearns.
+
+1. Read and save the codes first, because clearing removes them. Stop any recording.
+2. Ignition **on**, engine **off**.
+3. Press **Clear codes…**, read the message, then press **Reset ECU**.
+4. The app waits a few seconds and reads the codes again.
+5. Turn the ignition off for 10 seconds.
+
+A code that comes back points to a fault that still needs fixing.
+
+### Read learning values
+
+Shows what the ECU has learned:
+- **IAM:** ignition advance multiplier. 1.000 is its highest value.
+- **A/F learning:** fuel corrections by airflow range. Blue (positive) adds fuel, and red (negative)
+  removes it.
+- **Fine learning knock correction:** stored timing corrections by rpm and load. Negative values,
+  in red, mean the ECU has learned to pull timing there.
+
+Over plain CAN, the app switches to K-line to read these and then back, so stop recording first.
+
+**Save** writes a picture, laid out like desktop RomRaider's, and a CSV file.
+
+The ECU definition supplies the table ranges. If yours isn't included, press **Import ecu_defs.xml**
+to load another, or **Default** to go back.
+
+### ROM editor
+
+Opens a copy of your ECU's ROM file to see and change its maps, as in RomRaider and EcuFlash. It
+doesn't need the car, and it never writes to the ECU: flash the saved file with EcuFlash on a computer.
+
+> Changing a ROM can damage the engine. Only change what you understand, and keep the original file.
+
+1. Copy the ROM file (`.bin` or `.hex`) to the phone, for example to `Download`.
+2. Press **Open ROM…** and pick it. The app finds the ROM's id in the ECU definition (the same one
+   the learning values use) and lists its tables by category. It also says whether the checksums
+   are right.
+3. Tap a category, then a table. **Search tables** finds one by name.
+
+The ROM stays open: next time the app starts it opens the same file again by itself, until you
+press **Close**. The categories you opened and the search stay as you left them, and **‹ Back** from
+a map returns to the same place in the list. A saved profile also keeps the ROM and the EcuFlash
+files picked, and loading it opens that ROM. If the open ROM has unsaved changes, it's left alone.
+If the file has been moved or deleted, the app starts without it.
+
+**Reading a map:** the colours run from blue (lowest) through red to yellow (highest), as in
+EcuFlash. The axis names and units are above the table. **About** shows the definition's description.
+
+**Changing values:**
+- Tap a cell to select it. To select a block, tap one corner, then long-press the opposite corner.
+- **+** and **−** change the selection by the definition's fine and coarse steps. If a step is
+  smaller than the ROM can store, the value moves one stored step instead.
+- **Set…** gives the cells one value; **%…** changes them by a percentage (−3 takes off 3 %).
+- **Undo** puts the selected cells back as they were when the file was opened.
+- Changed cells are bold with a white corner mark, and changed tables are marked in the list.
+- Switches show their states: tap one to choose it.
+
+**Holding the phone sideways:** the map gets the whole screen. The tabs are hidden until **‹ Back**.
+The axis names move into **About**, the trace switch joins the title row, and the edit buttons stand
+in a column beside the map once a cell is selected. **Done** clears the selection and gives the map
+back its full width.
+
+**Saving:** **Save as…** corrects the checksums and writes a new file in the same format, named
+`<name>_edited`. The original file isn't touched.
+
+**Live trace:** while connected (or while a trace is recording), the screen stays on as long as a
+map is open, as on the Dashboard. A map shows where the engine is on it: the current cell has a
+thick cyan frame, easy to see from the driver's seat, and a cyan dot marks the exact point between
+breakpoints. Values outside an axis are held at its end, as
+the ECU does. The line above the map shows the axis values and, where the definition names one, the
+value the ECU took from the map.
+- A map follows the logger parameters its definition names for its axes, for example Engine
+  Load (E32) and Engine Speed (P8). If one isn't ticked, the app says which and offers **Log it**.
+  If the ECU doesn't answer E32, it offers Engine Load (Calculated) (P200) instead.
+- **Record trace** keeps a record of every cell the engine visits while it's on, even with the
+  screen on another tab. Cells never visited are dimmed; visited cells are outlined, more thickly
+  where the engine spent longer. **Clear trace** starts again.
+- **Save image** (**Save** when the phone is sideways) writes the map and its trace as a picture to
+  `Download/ZZubiRomer`, named `trace_<table>_<date>_<time>.png`. Like the screen, it dims cells never
+  visited and outlines the visited ones. Each visited cell also shows the share of the time the engine
+  spent there. The heading gives the ROM, the axes, when it was saved and how many samples it holds.
+  It's available once the trace has some cells.
+
+**Definitions:** the tables come from RomRaider's ecu_defs.xml (the one set under Learning values)
+unless you pick EcuFlash's:
+1. Copy the files from EcuFlash's `rommetadata` folder on your computer to the phone: your ROM's file
+   (for example `subaru\Impreza STi\AZ1N100M.xml`) and every file it includes (`subaru\Bases\32BITBASE.xml`).
+   A MerpMod-patched ROM comes with its own XML: copy that too.
+2. Press **Use EcuFlash XML…** and select them all at once (long-press the first, tap the others, then
+   **Select**). If one is missing, the app says which.
+3. **Use RomRaider's** goes back. You can't change definitions while a ROM has unsaved changes.
+
+If the ROM isn't in the EcuFlash files, the RomRaider definition is used and the card says so. With
+EcuFlash's files the live trace goes by the axis names (Engine Speed, Engine Load, Coolant Temperature
+and so on).
+
+The MerpMod categories you see in EcuFlash are empty for a stock ROM: their tables only get an
+address in a MerpMod-patched ROM's own XML.
+
+### Flash (beta)
+
+Open a ROM in the ROM editor and press **Flash…**. It uses FastECU's "subarucan" method and its SH7058 CAN kernel, so it's
+for CAN-flashed SH7058 ECUs such as the 2014 EDM STI.
+
+> **Status: compare and test write only.** Real writes have been tested against a simulator but never
+> on an ECU. Until the [bench tests](#bench-tests-before-real-writes) have passed, flash the car with
+> EcuFlash on a laptop.
+
+**Before you start:** ignition ON, engine OFF, lights, fan and radio off. Put a battery charger or
+support unit on the battery (not a jump pack): nothing starts below 12.5 V, and a write stops before a
+block if the battery drops below 12.0 V. Charge the phone, push the cable in firmly and don't use a hub
+with other devices on it. Disconnect the logger first. The screen stays on while it works, and Back is
+blocked until it finishes.
+
+The ROM must be 1 MB with its CAL ID at 0x2004, and the ECU's ID and CAL ID must match the ROM (so you
+can't flash an AZ1N100M file into a different ECU). It must have correct checksums for a test write
+or a write; save it from the ROM editor first.
+
+**1. Compare (read only).** Logs in to the ECU's bootloader, uploads FastECU's kernel into the ECU's
+RAM, asks it for a CRC of each of the 16 flash blocks and compares them with the ROM. The grid shows
+each block: green the same, amber different, outlined FB01–FB08 (the bootloader area). Then it restarts
+the ECU. Nothing is erased or written.
+
+**2. Test write (nothing written).** Does everything a write does for the blocks that differ (erase,
+512-byte transfers, a CRC check of each 4 KB) but with the kernel's flash locked, so the erase and
+write are only pretended. At the end it checks every block's CRC is the same as before and restarts the
+ECU. Use this to check the cable, phone and battery hold up for a full run.
+
+**3. Write (bench testing only).** Off every time the page opens. Turning on **Bench testing** needs
+you to tick that it's a spare ECU on a bench and that you can recover it in boot mode, and **Write to
+ECU…** needs WRITE typed. It compares first and rewrites only the blocks that differ, never FB01–FB08,
+then checks every block and only then restarts the ECU.
+
+Each run's log is saved as `Download/ZZubiRomer/flash_<mode>_<date>.txt`.
+
+**Risks.** A write erases flash blocks. If the cable is pulled, the phone dies or the battery drops in
+the middle of a block, that block is blank and the ECU won't start until it's written again. FB01–FB08
+are never erased, so the bootloader survives and the ECU can still be flashed, but in the worst case
+(the kernel and bootloader both unreachable) recovery means opening the ECU and using boot mode.
+
+**If something goes wrong:**
+1. **Leave the ignition ON.** Don't start the car and don't switch it off: the kernel is still running
+   in the ECU's RAM and the app can carry on where it stopped.
+2. Read the message on the page. If it says nothing was erased, it's safe to switch off.
+3. Plug the cable back in and open Flash… again with the same ROM. A banner says a run was interrupted.
+   Run the same step again: the app finds the running kernel, clears any half-sent message, compares and
+   rewrites only the blocks that differ.
+4. After a cable drop the app reconnects by itself up to 5 times, and resumes up to 3 times.
+5. If the ignition was switched off mid-write, switch it back on and run Write again with the same ROM:
+   the bootloader is still there. The ECU may not report its IDs with a blank block, so the app accepts
+   that only when the ROM is the one the interrupted run used.
+6. If none of that works, flash the ROM with EcuFlash on a laptop, or recover the ECU in boot mode.
+
+The app never restarts the ECU while a block is blank or before the final check passes.
+
+#### Bench tests before real writes
+
+Real writes stay a bench-only option until all of these have passed on a **spare ECU on a bench**
+with boot-mode recovery ready:
+
+1. Compare and test write on the bench, then on the car (`atr 16` battery reading, long OpenPort writes,
+   the bootloader's replies to the kernel upload and start, and the `10 03` / `10 43` session request).
+2. A full real write and verify of a changed ROM, then the restart (`FF C8` reset) and the car starting.
+3. The USB cable pulled on purpose during a 512-byte transfer, an erase and a commit, then resume
+   (this tests the raw-CAN flush that clears the kernel's half-received message).
+4. Power cut during a write, then a second run logging in to the bootloader without the ECU's IDs.
+5. Erase and commit times against the app's timeouts, and the 12.5 V / 12.0 V battery limits.
+6. The phone with the screen off, another app in front and a low phone battery during a write.
+7. The kernel built from FastECU-kernels' source matching the included binary.
+
+## 12. Performance tab
+
+<img src="docs/images/performance.png" width="560" alt="Performance tab">
+
+A timer for 0-100 km/h, 0-60 mph and the quarter mile, and a road dyno. Both work out their
+results from the ECU's own readings, so they're estimates, not official times or a chassis dyno.
+
+**Use them on a track or a closed road only, and let a passenger handle the phone.**
+
+While a run is armed, the app reads only what it needs (speed, rpm, throttle, intake temperature,
+air pressure, A/F and boost) so readings come as often as possible.
+
+**Recording at the same time:** if you're recording, the app reads all your ticked parameters as
+well, so the timer and dyno get fewer readings:
+- **Timer:** fewer readings make the times less precise. The time slip shows how many readings a
+  second it got. Many is best; under about 20 a second, treat the times as rough.
+- **Dyno:** fewer readings give fewer points along the curve, so it's more jagged and the peaks are
+  less certain.
+
+For the most accurate results, stop recording first. If you want a log of the run too, tick only a
+few standard parameters, for example knock, timing and A/F, and leave Extended ones off.
+
+### Car
+
+The dyno needs the car's details, so it can turn rpm into road speed and acceleration into power.
+**Impreza WRX STI 2014** is set up already.
+
+- **Change** picks another car.
+- **Edit** changes this one.
+- **New** starts a copy you can rename and change.
+
+| Setting | Notes |
+|---|---|
+| **Weight** | With driver, passenger and fuel, in kg. This matters most: 10 % too heavy reads 10 % too much power. |
+| **Tyre size** | As on the tyre, e.g. 245/40R18. |
+| **Gear ratios** | 1st to top, separated by spaces. |
+| **Final drive** | e.g. 3.900. |
+| **Drag coefficient, frontal area, rolling resistance** | Air and tyre drag. The defaults suit an Impreza. |
+| **Drivetrain loss** | Used only for the engine estimate under the chart, e.g. 20 %. |
+
+Car profiles are saved with your profile (see [Profile](#profile)), so they move with it to another
+phone.
+
+### Timer
+
+1. Press **Arm**.
+2. Stop the car. The timer waits until it reads 0 km/h.
+3. Launch. Timing starts as the car moves.
+
+It stops at the quarter mile, when the car slows down, or after 60 seconds. A run that ends early
+still shows the marks it reached.
+
+<img src="docs/images/timeslip.png" width="260" alt="Time slip">
+
+The time slip shows:
+- **60', 330', 1/8 mile, 1000', 1/4 mile:** elapsed times, from a 1 ft rollout as at a drag strip.
+- **1/8 and 1/4 MPH:** trap speeds, the average over the last 66 ft.
+- **0-60 mph and 0-100 km/h:** from when the car moves, without rollout.
+
+The ECU reports speed in whole km/h and reads the wheels, so a spinning tyre makes the car look
+faster than it is. Expect the times to be within a tenth or two of a timing slip.
+
+### Road dyno
+
+1. Choose a gear, or leave **Auto** to work it out from rpm and speed. 3rd or 4th is best: lower
+   gears are over too quickly.
+2. Press **Arm**.
+3. Slow to about 2500 rpm, then hold full throttle to near the limiter, and lift.
+
+The pull starts when the accelerator pedal is at 90 % or more, and ends when you lift, or when the
+revs drop (clutch, a shift or wheelspin). Any time held on the rev limiter is left out.
+
+The app watches the **pedal**, not the throttle plate. On a drive-by-wire Subaru the ECU opens the
+plate fully with the pedal only part-way down, then moves it on its own during a pull, so the plate
+doesn't show what your foot is doing. (On an ECU without a pedal reading it falls back to the plate.)
+
+If a pull can't be worked out, the reason shows on the Road dyno card, and the Log on the Connect tab
+says why it ended. **Save readings** saves what was read, as `zzubiromerPull_yyyyMMdd-HHmmss.csv`, so
+you can look at it or send it for checking.
+
+<img src="docs/images/dyno.png" width="600" alt="Dyno sheet">
+
+The sheet shows wheel power (red) and torque (blue) by rpm, with peaks marked by dots and their
+figures above the chart, and A/F and boost below when the ECU supports them. Under the chart is an
+engine estimate, using the drivetrain loss. Once a sheet is saved the button reads **Saved**;
+**Share** then sends the saved files instead of making a copy.
+
+- **kW and Nm** switches units from hp and lb-ft.
+- **SAE correction** corrects to standard air (25 °C, 99 kPa) using intake temperature and air
+  pressure. It lets runs on hot and cold days be compared.
+
+For the best results:
+- Use a flat, straight road on a calm day.
+- Do a run each way, and average them, to cancel slope and wind.
+- Keep the tyre pressures right, and the weight accurate.
+
+### Save and Share
+
+**Save** writes the picture and a CSV file of the readings to `Download/ZZubiRomer/performance`.
+**Share** saves them too, then sends the picture, for example to WhatsApp or email.
+**Open** shows the files in `Download/ZZubiRomer/performance`. Tap one to open it: a picture opens in
+the gallery, a CSV in a spreadsheet app. There's also an **Open** button at the bottom of the screen,
+so the folder can be opened before a run.
+
+## 13. Saved files
+
+Everything is saved in the phone's `Download/ZZubiRomer` folder.
+
+| File | Contents |
+|---|---|
+| `romraiderlog_yyyyMMdd_HHmmss.csv` | A recording |
+| `romraiderDTC_yyyyMMdd-HHmmss.csv` | Trouble codes |
+| `romraiderLTV_yyyyMMdd-HHmmss.png` | Learning values, as a picture |
+| `romraiderLTV_yyyyMMdd-HHmmss.csv` | Learning values, for Excel |
+| `performance/zzubiromerSlip_yyyyMMdd-HHmmss.png` and `.csv` | A time slip, and its readings |
+| `performance/zzubiromerDyno_yyyyMMdd-HHmmss.png` and `.csv` | A dyno sheet, and its readings |
+| `performance/zzubiromerPull_yyyyMMdd-HHmmss.csv` | The readings of a pull, saved with **Save readings** |
+
+Uninstalling the app doesn't delete them.
+
+## 14. Skins
+
+<img src="docs/images/sti.png" width="280" alt="WRX STI skin">
+
+Tap **⋮** at the top right to choose **Default**, **Subaru**, **Subaru WRX** or **Subaru
+WRX STI**.
+
+## 15. Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| **No OpenPort 2.0 found** | Check both ends of the cable, and that it's a data cable or OTG adapter. Take the micro-SD card out. If the phone can't power it, try a powered OTG hub. |
+| **USB permission denied** | Press **Retry** and allow access. If Android doesn't ask, replug the cable. |
+| **The OpenPort isn't answering** | Unplug the USB end from the phone, wait 5 seconds, plug it back in and connect again. |
+| **The OpenPort stopped accepting data** | The same. If it keeps happening, suspect a worn cable, or lint in the phone's port. |
+| **No ECU response** | Turn the ignition on. Try another connection type. |
+| **Poll error** lines in the Log | One or two are harmless, for example while starting the engine. After five in a row the app disconnects, or waits if it's continuing a log. |
+| **K-line could not be opened alongside CAN** | The app tried three times and is logging over CAN only. With the engine running, disconnect and connect again. |
+| **A parameter shows N/A** | The ECU refuses it on this connection. Extended parameters may need K-line. |
+| **A parameter is missing** | Turn off **Only this ECU's parameters**. A scan may have hidden it: **Scan ECU** again to check. |
+| **A parameter can't be ticked** | Stop recording first. |
+| **Slow rate** | Tick fewer parameters, keep Fast poll on, or use CAN + K-line. |
+| **No beep** | Turn up the media volume. Check that the alarm and its **Beep** are on. |
+| **Logging stops with the screen off** | In Android's settings, set the app's battery use to **Unrestricted**. |
+| **Timer or dyno: Arm is greyed out** | Connect first. Only one run can be armed at a time. |
+| **Timer or dyno: "This ECU doesn't give..."** | The timer needs Vehicle Speed; the dyno also needs Engine Speed and Throttle Opening Angle. |
+| **Timer doesn't start** | It waits to read 0 km/h first. Stop fully, then launch. |
+| **Dyno: "The pull covered only ... rpm"** | The pull ended early. The Log says why: you lifted, the revs dropped, or the 40 s limit. Start lower (about 2500 rpm) in 3rd or 4th and keep the pedal flat to near the limiter. |
+| **Dyno reads too high or low** | Check the car's weight, tyre size and gearing. Use 3rd or 4th gear, on a flat road. |
+| **Learning values: ECU isn't in the definition** | Import an `ecu_defs.xml` that includes your ROM. |
+
+If a problem keeps coming back, copy the Log **before** replugging the cable. It records what the
+app tried.
+
+## 16. Glossary
+
+| Term | Meaning |
+|---|---|
+| **A/F** | Air/fuel |
+| **CAN** | The faster of the two connections to the ECU |
+| **DTC** | Diagnostic trouble code |
+| **ECU** | Engine control unit, the engine's computer |
+| **IAM** | Ignition advance multiplier |
+| **K-line** | The older, slower connection to the ECU |
+| **Load** | How much air the engine takes in per revolution (g/rev) |
+| **LTV** | Learning table values |
+| **ROM** | The software in the ECU |
+| **SSM** | Subaru Select Monitor, the protocol used to talk to the ECU |
+
+ZZubiRomer is free software under the GNU GPL, version 3. It isn't an official RomRaider, Tactrix or
+Subaru product.

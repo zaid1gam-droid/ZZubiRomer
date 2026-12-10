@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Small SAMPLE ECU definition in RomRaider's ecu_defs.xml format, for the simulator only.
+  It shows the inheritance the real file uses: the ROM inherits table addresses from a
+  base definition. For a real car, import RomRaider's ECU definition file (ecu_defs.xml).
+-->
+<roms>
+  <rom>
+    <romid>
+      <xmlid>SAMPLE32BITBASE</xmlid>
+      <market>USDM</market>
+      <make>Subaru</make>
+      <model>Sample</model>
+    </romid>
+    <table type="Y Axis" name="A/F Learning #1 Airflow Ranges" storagetype="float" endian="big" sizey="3">
+      <scaling units="g/s" expression="x" to_byte="x" format="0.00"/>
+    </table>
+    <table type="Y Axis" name="Fine Correction Columns (Load)" storagetype="float" endian="big" sizey="7">
+      <scaling units="g/rev" expression="x" to_byte="x" format="0.00"/>
+    </table>
+    <table type="Y Axis" name="Fine Correction Rows (RPM)" storagetype="float" endian="big" sizey="8">
+      <scaling units="RPM" expression="x" to_byte="x" format="0"/>
+    </table>
+  </rom>
+
+  <rom base="SAMPLE32BITBASE">
+    <romid>
+      <xmlid>SIM00001</xmlid>
+      <internalidaddress>2000</internalidaddress>
+      <internalidstring>SIM00001</internalidstring>
+      <ecuid>2F12785206</ecuid>
+      <year>06</year>
+      <market>USDM</market>
+      <make>Subaru</make>
+      <model>Simulator</model>
+      <submodel>2.5T</submodel>
+      <transmission>5MT</transmission>
+    </romid>
+    <table name="A/F Learning #1 Airflow Ranges" storageaddress="0xD1000"/>
+    <table name="Fine Correction Columns (Load)" storageaddress="0xD1010"/>
+    <table name="Fine Correction Rows (RPM)" storageaddress="0xD1030"/>
+  </rom>
+</roms>

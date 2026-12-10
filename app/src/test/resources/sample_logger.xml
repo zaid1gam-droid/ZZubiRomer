@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Small SAMPLE logger definition in RomRaider logger.dtd format, bundled so the app works
+  with the built-in simulator out of the box. It only covers a few base SSM parameters.
+  For a real car, import the official RomRaider logger definition (logger_*.xml) from
+  romraider.com through the app's "Import definition" button.
+-->
+<logger version="sample-0.1">
+  <protocols>
+    <protocol id="SSM" baud="4800" databits="8" stopbits="1" parity="0" connect_timeout="2000" send_timeout="55">
+      <transports>
+        <transport id="iso9141" name="K-Line" desc="Low speed serial">
+          <module id="ecu" address="0x10" desc="Engine Control Unit" tester="0xF0" fastpoll="true"/>
+        </transport>
+        <transport id="iso15765" name="CAN bus" desc="CAN bus 500 kbps">
+          <module id="ecu" address="0x000007E8" desc="Engine Control Unit" tester="0x000007E0"/>
+        </transport>
+      </transports>
+      <parameters>
+        <parameter id="P1" name="Engine Load (Relative)" desc="Relative engine load" ecubyteindex="8" ecubit="7" target="1">
+          <address>0x000007</address>
+          <conversions>
+            <conversion units="%" expr="x*100/255" format="0.00" gauge_min="0" gauge_max="100"/>
+          </conversions>
+        </parameter>
+        <parameter id="P2" name="Coolant Temperature" desc="Engine coolant temperature" ecubyteindex="8" ecubit="6" target="1">
+          <address>0x000008</address>
+          <conversions>
+            <conversion units="C" expr="x-40" format="0" gauge_min="-40" gauge_max="140"/>
+            <conversion units="F" expr="32+9*(x-40)/5" format="0" gauge_min="-40" gauge_max="280"/>
+          </conversions>
+        </parameter>
+        <parameter id="P7" name="Manifold Absolute Pressure" desc="MAP sensor" ecubyteindex="8" ecubit="1" target="1">
+          <address>0x00000D</address>
+          <conversions>
+            <conversion units="psi" expr="x*37/255" format="0.00" gauge_min="0" gauge_max="37"/>
+            <conversion units="kPa" expr="x*37/255*6.894757" format="0.0" gauge_min="0" gauge_max="255"/>
+          </conversions>
+        </parameter>
+        <parameter id="P8" name="Engine Speed" desc="Engine RPM" ecubyteindex="8" ecubit="0" target="1">
+          <address length="2">0x00000E</address>
+          <conversions>
+            <conversion units="rpm" expr="x/4" format="0" gauge_min="0" gauge_max="8000"/>
+          </conversions>
+        </parameter>
+        <parameter id="P9" name="Vehicle Speed" desc="Vehicle speed" ecubyteindex="9" ecubit="7" target="1">
+          <address>0x000010</address>
+          <conversions>
+            <conversion units="km/h" expr="x" format="0" gauge_min="0" gauge_max="255"/>
+            <conversion units="mph" expr="x*0.621371192" format="0" gauge_min="0" gauge_max="160"/>
+          </conversions>
+        </parameter>
+        <parameter id="P10" name="Ignition Total Timing" desc="Total ignition advance" ecubyteindex="9" ecubit="6" target="1">
+          <address>0x000011</address>
+          <conversions>
+            <conversion units="degrees" expr="(x-128)/2" format="0.0" gauge_min="-20" gauge_max="60"/>
+          </conversions>
+        </parameter>
+        <parameter id="P11" name="Intake Air Temperature" desc="Intake air temperature" ecubyteindex="9" ecubit="5" target="1">
+          <address>0x000012</address>
+          <conversions>
+            <conversion units="C" expr="x-40" format="0" gauge_min="-40" gauge_max="100"/>
+            <conversion units="F" expr="32+9*(x-40)/5" format="0" gauge_min="-40" gauge_max="212"/>
+          </conversions>
+        </parameter>
+        <parameter id="P12" name="Mass Airflow" desc="MAF sensor airflow" ecubyteindex="9" ecubit="4" target="1">
+          <address length="2">0x000013</address>
+          <conversions>
+            <conversion units="g/s" expr="x/100" format="0.00" gauge_min="0" gauge_max="300"/>
+          </conversions>
+        </parameter>
+        <parameter id="P13" name="Throttle Opening Angle" desc="Throttle position" ecubyteindex="9" ecubit="3" target="1">
+          <address>0x000015</address>
+          <conversions>
+            <conversion units="%" expr="x*100/255" format="0" gauge_min="0" gauge_max="100"/>
+          </conversions>
+        </parameter>
+        <parameter id="P17" name="Battery Voltage" desc="Battery voltage" ecubyteindex="10" ecubit="7" target="1">
+          <address>0x00001C</address>
+          <conversions>
+            <conversion units="V" expr="x*8/100" format="0.00" gauge_min="8" gauge_max="16"/>
+          </conversions>
+        </parameter>
+        <parameter id="P200" name="Engine Load (Calculated)" desc="MAF per engine revolution" target="1">
+          <depends>
+            <ref parameter="P12"/>
+            <ref parameter="P8"/>
+          </depends>
+          <conversions>
+            <conversion units="g/rev" expr="(P12*60)/P8" format="0.00" gauge_min="0" gauge_max="4"/>
+          </conversions>
+        </parameter>
+      </parameters>
+      <switches>
+        <switch id="S1" name="Sample Switch" desc="Toggles every 5 s in the simulator" byte="0x000064" bit="5" target="1"/>
+      </switches>
+      <dtcodes>
+        <dtcode id="D1" name="P0335 Crankshaft Position Sensor 'A' Circuit" desc="" tmpaddr="0x00008E" memaddr="0x0000A4" bit="7"/>
+        <dtcode id="D2" name="P0340 Camshaft Position Sensor Circuit" desc="" tmpaddr="0x00008E" memaddr="0x0000A4" bit="6"/>
+        <dtcode id="D3" name="P0500 Vehicle Speed Sensor" desc="" tmpaddr="0x00008E" memaddr="0x0000A4" bit="5"/>
+        <dtcode id="D4" name="P0130 O2 Sensor Circuit (Bank 1 Sensor 1)" desc="" tmpaddr="0x00008F" memaddr="0x0000A5" bit="3"/>
+        <dtcode id="D5" name="P0420 Catalyst System Efficiency Below Threshold (Bank 1)" desc="" tmpaddr="0x00008F" memaddr="0x0000A5" bit="2"/>
+        <dtcode id="D6" name="P0301 Cylinder 1 Misfire Detected" desc="" tmpaddr="0x000090" memaddr="0x0000A6" bit="0"/>
+      </dtcodes>
+      <ecuparams>
+        <ecuparam id="E31" name="IAM (4-byte)*" desc="Ignition advance multiplier" target="1">
+          <ecu id="2F12785206"><address length="4">0xFF6000</address></ecu>
+          <conversions>
+            <conversion units="multiplier" expr="x" format="0.0000" storagetype="float" gauge_min="0" gauge_max="1"/>
+          </conversions>
+        </ecuparam>
+        <ecuparam id="E41" name="Fine Learning Knock Correction (4-byte)*" desc="Fine knock correction learned value" target="1">
+          <ecu id="2F12785206"><address length="4">0xFF7000</address></ecu>
+          <conversions>
+            <conversion units="degrees" expr="x" format="0.00" storagetype="float" gauge_min="-10" gauge_max="0"/>
+          </conversions>
+        </ecuparam>
+        <ecuparam id="E44" name="A/F Learning #1 A (Stored)(4-byte)*" desc="" target="1">
+          <ecu id="2F12785206"><address length="4">0xFF7100</address></ecu>
+          <conversions><conversion units="%" expr="x" format="0.00" storagetype="float" gauge_min="-25" gauge_max="25"/></conversions>
+        </ecuparam>
+        <ecuparam id="E45" name="A/F Learning #1 B (Stored)(4-byte)*" desc="" target="1">
+          <ecu id="2F12785206"><address length="4">0xFF7104</address></ecu>
+          <conversions><conversion units="%" expr="x" format="0.00" storagetype="float" gauge_min="-25" gauge_max="25"/></conversions>
+        </ecuparam>
+        <ecuparam id="E46" name="A/F Learning #1 C (Stored)(4-byte)*" desc="" target="1">
+          <ecu id="2F12785206"><address length="4">0xFF7108</address></ecu>
+          <conversions><conversion units="%" expr="x" format="0.00" storagetype="float" gauge_min="-25" gauge_max="25"/></conversions>
+        </ecuparam>
+        <ecuparam id="E47" name="A/F Learning #1 D (Stored)(4-byte)*" desc="" target="1">
+          <ecu id="2F12785206"><address length="4">0xFF710C</address></ecu>
+          <conversions><conversion units="%" expr="x" format="0.00" storagetype="float" gauge_min="-25" gauge_max="25"/></conversions>
+        </ecuparam>
+      </ecuparams>
+    </protocol>
+  </protocols>
+</logger>

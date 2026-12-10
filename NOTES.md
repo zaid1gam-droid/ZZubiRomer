@@ -1,0 +1,721 @@
+# Project notes
+
+_Last updated: 2026-12-10 (renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+
+## Status
+
+**The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
+8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
+and CAN. All 150 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.50.apk`: the logger,
+the ROM editor and ECU flashing (compare and test write; real writes are for bench testing only,
+see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
+version numbers.
+
+| Feature | State |
+|---|---|
+| Connect over OpenPort 2.0, K-line (ISO9141) and CAN (ISO15765) | **Works in the car** |
+| Live logging, units switching, CSV recording to Download/ZZubiRomer | **Works in the car** |
+| Default logger definition: RomRaider `logger_STD_EN_v370.xml` (+ Logger file to load another) | **Works in the car** |
+| Fast poll (SSM continuous read, K-line only, as in RomRaider) | **Works in the car** |
+| Background logging (screen off / other app open) | **Works in the car** |
+| Trouble codes: read (current/stored) and clear (ECU reset) | **Works in the car** |
+| Learning values: IAM, A/F learning, fine knock-learning table | **Works in the car** (CAN switches to K-line for it) |
+| Default ECU definition: ecu_defs.xml + AZ1N100M + 2011 WRX merged | **Works in the car** |
+| Alarms, beep (also screen locked), alarm off, redline warning | **Work in the car** (confirmed by the user) |
+| Saving trouble codes and learning values | **Works in the car** (DTC .csv, LTV .png and LTV .csv; the last two match the screen, 2026-11-30 18:52) |
+| Log saved when the car is switched off, or continued (option) | **Works in the car** including the ECU silent for about 90 s; a failing cable: emulator only |
+| Default definitions loaded on a clean install | **Confirmed by the user** |
+| Chip-and-helmet app icon (0.50) | Checked on the emulator; **not yet seen on the phone** |
+| Live graphs; night mode brightness; setting a redline by long-press | **Work in the car** (confirmed by the user) |
+| Lowest/highest values; tiles; collapsible sections | **Work in the car** (confirmed by the user) |
+| Look: ZZubiRomer banner logo (0.50; was the RomRaider LOGGER logo), 4 skins | **Confirmed by the user** |
+| Dials, all with needles | **Work in the car** (video, all 171 parameters) |
+| Performance tab (V1.3): 0-100 / 0-60 / quarter-mile timer with time slip, road dyno with dyno sheet, car profiles, save and share | Checked on the emulator with simulated runs. **First car test (2026-12-03): dyno pulls ended after under 1000 rpm** (fixed in V1.3.1, below); timer not yet tried |
+| Knock warning flashing (off unless set, V1.2) | Checked on the emulator; **not yet seen in the car** |
+| V1.2: arranging gauges (offline, kept on connecting), profiles save and load | **Work** (confirmed by the user, 2026-12-01) |
+| V1.2: sharing, highlighted alarms, red Log lines, new dials | **Work in the car** (confirmed by the user, 2026-12-01) |
+| V1.2.1: graphs while offline; V1.2.2: sideways layout; V1.2.3: skin logos, default gradient | **Work on the phone** (confirmed by the user, 2026-12-01) |
+| Refused parameters on CAN: shown as N/A and dropped, instead of disconnecting | **Works in the car** (confirmed by the user) |
+
+| Calculated parameters using `[id:units]` (Volumetric Efficiency etc.) | **Works in the car** (VE 2.0L) |
+| ECU scan | **Works in the car** |
+| CAN + K-line mode: live logging, recording, codes, learning values | **Works in the car**, including an 8-minute drive |
+| Switch lights | **Work in the car** (confirmed by the user) |
+| ECU-only list, offline too (74 + 36 + 61 = 171); knock table fits the screen | **Works in the car** (screenshots 2026-11-30 18:52-18:54) |
+
+**Extended parameters: K-line only on this car (scanned 2026-11-29).**
+- The user reports they work on K-line. (K-line was not scanned.)
+- On CAN the scan read 110 of 171 parameters and 0 of 61 Extended. All 61 were refused and
+  the last refusal code was 12, including for 1-byte reads, so request size isn't the cause.
+- The request is the same as RomRaider's, which itself uses K-line for learning values on CAN
+  cars. Not checked: whether desktop RomRaider can read them over CAN on this car.
+- This also explains the 2026-11-28 23:00 CAN disconnects, if an Extended one was ticked.
+- **CAN + K-line mode** was built to get round this (below). First car trial 2026-11-29: the
+  cable and ECU do allow both at once (171 of 171 parameters, Extended 61 of 61, K-line
+  17-21/s), with two problems:
+  1. **CAN only 2-6/s, 2 rows recorded in 9 s: fixed.** `fastPollActive` and `rejectedParams`
+     took the K-line session's lock, which its loop holds almost all the time. They are now
+     lock-free. `busyKLineDoesNotSlowCan` gave 9 samples in 2 s before and 333 after.
+     **Confirmed in the car (2026-11-29 13:50):** 13 parameters (5 of them Extended), 3018 rows
+     in 36.1 s = 83.6 rows/s, worst gap 16 ms, no N/A. Boost Error and Target Boost changed
+     about 12 times/s, so K-line delivers at least that (the rate itself isn't in the CSV).
+     Scan (171 of 171), trouble codes and learning values also worked in the same session.
+  2. **USB writes failed (-1): cause unknown.** It happened on connecting after a dual session,
+     including on plain CAN, and once mid-log. Added: clear a stalled endpoint and retry,
+     repeat the `ati` handshake, stop at once with a replug message, and log how the write
+     failed. If it only follows dual sessions, suspect the cable firmware. It didn't recur
+     in the 13:50 trial, but that was one connection (88 s) with no reconnect, so it's
+     **still open**.
+  3. **Drive, 2026-11-29 14:44:** 13 parameters, 37,759 rows in 473.3 s = 79.8 rows/s, worst gap
+     50 ms, no N/A. Every rpm alarm logged from 14:49:26 matches the CSV.
+  4. **No reply to `ati` (14:40):** writes were accepted but five connects in a row (dual, CAN and
+     K-line) got no answer, until the USB-C end was replugged. Cause unknown. `openDevice` now
+     asks twice, then restarts the USB interface, then the USB configuration
+     (`UsbBulkIo.recover`), and logs which helped. **Not proven to help: only a replug is known
+     to.** Also removed the CLEAR_FEATURE on every open (added 12:01): it resets only the cable's
+     data toggle, and the Linux J2534 driver doesn't do it. It isn't the proven cause, as the
+     11:55 `ati` failure came before it.
+  5. **Write failure at 14:53:05:** the user switched the car off without disconnecting. Likely
+     the cause, not proven. The message now says so and whether the phone still sees the cable.
+     The 11:54:52 one may be a different problem.
+  6. **Reconnects and ignition, 2026-11-29 15:38-15:44:** 11 connects in the Log (dual, CAN and
+     K-line three times each, then dual twice), all first time with no cable recovery needed.
+     The 14:40 `ati` failure didn't recur, but it isn't explained and the recovery steps still
+     haven't been exercised on the cable.
+     These are from after the ignition test; the Log lines for that session (15:38:27-15:38:42)
+     weren't in what was pasted.
+  7. **Engine off and restarted while recording, 2026-11-29 15:38:27:** dual mode, 1190 rows in
+     15.5 s, no N/A. Rows kept coming with rpm at 0 for over 2 s, then stopped for 1.32 s and
+     resumed during cranking (178 rpm) on the same connection; one more 150 ms gap followed.
+     1.32 s fits one unanswered CAN poll plus the 200 ms pause (so probably one `Poll error` in
+     the Log), well under the 5 that disconnect. K-line values were frozen until 9670 ms, so
+     the first 0.4 s after the gap carries old ones. Not tested: leaving the ignition off for
+     longer (the 14:53 failure).
+  8. **A/F Learning #1 A (E44) moves a lot:** 6.60 at 13:50, 6.60 to -2.40 on the drive, 0.00 in
+     the learning view at 15:19:58, 12.90 (constant) at 15:38:27, 13.50 (constant) at 17:21. The gauge and the learning view
+     read the same parameter. On the drive it moved 0.1 about every 0.55 s, so 12.9 would take
+     about 70 s: possible, but **not confirmed**. Set aside for now
+     (user's decision, 2026-11-29); to settle it, compare both at the same moment.
+
+  **Lint in the phone's USB-C port** (2026-12-01): the user cleaned out a lot of it and USB works better since. A likely
+  cause of the 14:40 and 14:53 cable errors, not proven; watch whether they come back.
+
+**To check next in the car:**
+- the first connect after plugging in: if it fails, the Log says what was tried
+- for information only: which parameter the Log says the ECU refuses on CAN
+
+## User manual
+
+`MANUAL.md`, with screenshots in `docs/images` (emulator, simulated data). Update it whenever a
+screen or its wording changes.
+
+## Building
+
+- Use Android Studio: open the `ZZubiRomer` folder, sync, and press ▶.
+- Command-line builds need Android Studio's JDK 21 (`%USERPROFILE%\.jdks\jbr-21.0.11`). The
+  bundled JBR is Java 25, which Gradle 8.11.1 can't run on. Gradle itself is in
+  `%USERPROFILE%\.gradle\wrapper\dists\gradle-8.11.1-bin`, and the run command is
+  `gradle testDebugUnitTest assembleDebug`.
+- **APK for other phones:** copy `app/build/outputs/apk/debug/app-debug.apk` to
+  `dist/ZZubiRomerV<version>.apk`. It needs Android 10 or newer and allowing "install unknown apps".
+  It's signed with this PC's debug key, so updates install over the top only from this PC.
+  For a permanent key, use Build → Generate Signed App Bundle or APK in Android Studio,
+  where the user sets their own key password.
+
+## Layout
+
+```
+app/src/main/java/dev/zzubiromer/
+  core/        Hex, Expr (expression evaluator), LoggerDefinition (+ Parser),
+               EcuDefinitionParser (ecu_defs.xml: ROM by ECU id, base inheritance)
+  core/ssm/    SSM K-line + CAN framing (read, continuous read, write, ECU reset), EcuInit
+  transport/   EcuLink interface, OpenPort2 driver + stream parser, OpenPort2 K-line/CAN links, USB I/O,
+               UsbSerial (USB-to-serial adapters for the Plugins)
+  logger/      LoggerSession (init, supported params, polling, fast poll, trouble codes, reset),
+               LearningReader, Redline, Telemetry (min/max, alarms, graph data), CsvLogWriter
+  logger/external/ ExternalPlugins (RomRaider's Plugins: sensors and serial decoders)
+  core/rom/    RomDefinition (+ parser: ROM tables from ecu_defs.xml), EcuFlashDefinition (EcuFlash
+               metadata), RomImage (bin/hex, values, checksums)
+  ui/          LoggerEngine (app-wide state), LoggerService (foreground service),
+               MainActivity, Theme (skins), Screens (Connect, Parameters),
+               DashboardScreen, GraphView, DiagnosticsScreen, ExternalSensors (runs the Plugins),
+               RomController + RomScreens (ROM editor and map trace)
+app/src/main/assets/            logger_STD_EN_v370.xml, ecu_defs_combined.xml
+app/src/main/res/drawable-nodpi/logo_*.png
+app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and the small
+                                sample definitions live only here
+tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
+                                and the banner logos (logo_<skin>.png)
+dist/ZZubiRomerV0.50.apk        latest installable build
+```
+
+## How the RomRaider code maps to this port
+
+| RomRaider (Java/Swing) | Here |
+|---|---|
+| `io.protocol.ssm.iso9141.*` / `iso15765.*` | `core/ssm/Ssm.kt` `SsmKLine` / `SsmCan` |
+| `logger.ecu.definition.xml.LoggerDefinitionHandler` | `core/LoggerDefinitionParser.kt` |
+| `EcuParameterConvertorImpl` + JEP | `core/LoggerDefinition.kt` `Conversion` + `core/Expr.kt` |
+| `SSMEcuInit`, `isSupportedParameter` | `core/ssm/Ssm.kt` `EcuInit` |
+| `io.j2534.api.J2534ConnectionISO9141/ISO15765` (+ Windows DLL) | `transport/OpenPort2Link.kt` + `OpenPort2.kt` (raw USB) |
+| `QueryManagerImpl` (incl. fast poll states) | `logger/LoggerSession.kt` |
+| `ReadCodesManagerImpl`, `EcuDtcConvertorImpl`, `ResetManagerImpl` | `LoggerSession.readTroubleCodes` / `resetEcu` |
+| `SSMLearningTableValues` (+ table axis / FLKC builders) | `logger/LearningReader.kt` |
+| `EcuDefinitionHandler`, `EcuDefinitionInheritanceList`, `EcuTableDefinitionHandler` | `core/EcuDefinitionParser.kt` |
+| Swing logger UI | `ui/*` (Compose) |
+
+OpenPort channel setup, the same as RomRaider's:
+- K-line: `ato3 512 4800 0` (ISO9141_NO_CHECKSUM), then P1_MAX=1, P3_MIN=1, P4_MIN=0,
+  LOOPBACK=1, 8N1, and a pass-all filter.
+- CAN: `ato6 0 500000 0`, then BS/STmin 0, BS_TX/STMIN_TX 0xFFFF, and a flow-control filter
+  7E8→7E0 with frame padding.
+
+## How things work (and lessons from the car)
+
+### Connection and polling
+- **Requests per K-line read are capped at 40 addresses.** The STI didn't answer 84-address
+  requests; RomRaider's own trouble-code batches are 38-42. CAN reads use up to 60.
+- The read timeout is 1 s plus 10 ms per address.
+- **Fast poll** sends `A8 01 …` once, then reads the ECU's stream, skipping to the newest
+  frame if behind. Before any other request it stops with RomRaider's clearLine: 20 zero
+  bytes, then drain the line. It's only used when the module has `fastpoll="true"`, the link
+  is K-line, and all addresses fit in one request.
+- K-line frames are cut out of the received byte stream by header, length and checksum.
+  Loopback echoes are ignored. CAN replies are reassembled from start, middle and end packets.
+- Error messages show only the first bytes of a request.
+- **Refused parameters** (car test 2026-11-28 23:00, CAN). The ECU answered every poll with
+  7F (negative response), so the app disconnected after 5 errors on every connect. Most
+  likely one newly selected parameter is listed as supported but refused on CAN, and one
+  refused address sinks the whole request. Now, a negative response (`SsmRejectedException`)
+  makes the session read each selected parameter on its own. Refused ones show as **N/A**,
+  are left out of later polls on that connection, and are named once in the Log ("ECU
+  refuses to read: …"). Everything else keeps logging. Covered by `RejectedParamTest`.
+  **Confirmed in the car by the user;** which parameter it was hasn't been reported.
+
+### CAN + K-line together (`logger/DualSession.kt`)
+- Standard parameters are polled over CAN. A background thread polls Extended ones (and any a
+  CAN scan found refused) over K-line, with fast poll. The Dashboard shows both rates.
+- Each CSV row is a CAN sample plus the newest K-line values, so K-line columns can be older
+  than the rest of the row and can repeat. Values over 2 s old become N/A.
+- If K-line won't open, or reports a different ECU id, logging is CAN only. If it stops
+  answering, CAN carries on and K-line is retried every 3 s.
+- `OpenPort2` has one receive queue per channel and closes the cable with its last user.
+- Learning values use the open K-line, so no switching. Trouble codes and reset use CAN.
+- Checked with unit tests and, on the emulator, with a fake cable imitating the car.
+
+### Calculated parameters
+- `[P11:C]` means P11 converted to exactly those units, whatever units the Dashboard shows.
+- If an input can't be read, the calculated parameter shows N/A.
+
+### Which parameters are listed (Parameters tab)
+- **Only this ECU's parameters** (on by default): standard ones by the ECU's init bits,
+  Extended ones by ECU id, calculated ones if all their inputs are available. The last ECU's
+  list is remembered for offline use: what any connection type could read, since a CAN connection
+  used to hide the Extended ones (2026-11-30).
+- **Scan ECU** then reads each one and hides those the ECU won't answer, saved per ECU id and
+  per connection type (CAN and K-line differ). A lost connection aborts without changes. A
+  reply proves the address is readable, not that the value is meaningful.
+- Sections can be minimised (saved); searching always shows matches.
+
+### Car switched off while recording (`logger/IgnitionWatch.kt`, `LoggerEngine.waitForCar`)
+- **Off** means the engine ran and has been at 0 rpm for 1 s (a stall counts), or the Ignition
+  Switch (S7) went from on to off for 1 s with the engine not running. Engine Speed and S7 are
+  read while recording even if not selected, unless that needs an extra request (K-line near 40
+  addresses); then only the ECU going silent is noticed.
+- **Continue log after ignition off** (Connect tab, off by default):
+  - Off: the log is saved and recording stops. The app stays connected until the ECU goes
+    silent (5 failed polls) or the cable fails, which also save the log, then disconnects.
+  - On: rows pause (the time column keeps counting) and go on in the same file. If the ECU is
+    silent, the app pings it every second on the same connection. If the cable fails, it's
+    reopened every 3 s. After an hour, or on Stop / Disconnect, the log is saved.
+- The file is written to disk every second and is no longer hidden until closed, so it survives
+  Android ending the app.
+- Emulator, with a fake cable: engine stop, silent ECU, failing cable and saving while waiting
+  in dual mode, silent ECU in K-line mode. K-line engine stop is covered by unit tests only.
+
+- **In the car (2026-11-29, dual mode):**
+  - Off, 17:21:07: 438 rows, 0 rpm at 4380 ms, saved at 5369 ms, still connected. Polling went
+    on through the restart (two poll errors).
+  - On, 17:21:40: 890 rows in one file, 0 rpm at 3185 ms, paused after 4177 ms, resumed at
+    6982 ms (cranking, 367 rpm), then a 150 ms gap. One poll error; K-line values stayed frozen
+    until 7382 ms, 0.4 s after resuming. No N/A in either file.
+  - On, longer stop, 17:33:56: 1695 rows in one file, no N/A. 0 rpm at 5927 ms, paused after
+    6917 ms, ECU silent from 17:34:10, `waitForCar` from 17:34:15, resumed at 106795 ms
+    (17:35:43) on the same connection, K-line included, with live K-line values. About 80 rows/s before and
+    after. The first row after it is 715 rpm, so the start was missed: a ping waits up to 2 s
+    and then pauses 1 s, so resuming can lag by about 3 s. Left as it is (user's decision).
+  - The cable kept working throughout, so ignition off doesn't by itself cause the 14:53 write
+    failure. That and the 14:40 `ati` failure remain unexplained, and reopening the cable while
+    waiting hasn't run in the car. S7: see 2026-11-30 below.
+
+  - 2026-11-30: not recording, the ECU went silent at 18:52:49, the app disconnected after 5 polls and
+    reconnected at 18:53:07 without cable recovery. Then recording with Continue on (18:53:36): paused,
+    ECU silent, waitForCar, resumed at 18:53:59, saved as one file of 812 rows. CSV
+    checked: 23 parameters, no N/A, 0 rpm at 5083 ms, paused after 6078 ms, resumed at 22362 ms already
+    at 717 rpm, no other gap over 60 ms, 57 rows/s before and 55 after, K-line values live at once.
+
+  - **All 171 parameters, 2026-11-30 20:22:** 613 rows, 5.5/s before and 5.9/s after the stop (the
+    Dashboard showed CAN about 11/s without recording, K-line 0.6/s). The log paused at 69092 ms and
+    resumed at 73006 ms **still at 0 rpm, about 1 s before cranking**, so it was the Ignition Switch:
+    S7 does follow the key on this car. All 61 Extended were N/A for 8 rows (74648-75756 ms):
+    each K-line read takes about 1.7 s, so one missed read passes the 2 s limit.
+  - The automatic redline is skipped on scales ending at zero or below (Global Timing User Adjustment
+    Value, -5 to 0, flashed at its normal 0).
+- **V1.2 drive, 2026-12-01 21:50:** 27 parameters, 7697 rows in 140.9 s = 54.6/s, worst gap 27 ms, no N/A (V1.1:
+  23 parameters, 55-57/s). Emulator, 23 parameters: V1.1 dials 70-75/s, V1.2 dials 80/s, tiles 79-80/s, graphs
+  76.5/s, Connect tab 87/s, screen off 86/s. FLKC was -1.5 in the 2400-3399 rpm x 0.90-1.29 g/rev cell from
+  70.2 s on and the learning view then showed -1.40 there. E93 "Throttle Plate Opening Angle (2-byte)**" (address
+  0xFF6EDB, odd) gives only values like 30, 67, 104 and 142: likely a fault in the definition; E38 is the alternative.
+- **Connect tab:** Connection first, with the Connect/Disconnect button beside its heading, then
+  Logger definition, then Log (user's request, 2026-11-30). This and the orange dials are confirmed
+  by the user.
+
+### Which connection to use
+- K-line: standard and Extended, slower. CAN: standard only on this car. CAN + K-line: both, and
+  the fastest, falling back to CAN alone if K-line won't open. All three are kept (user's decision,
+  2026-11-29): CAN only helps when tracing faults, and K-line is needed for cars without SSM over CAN.
+
+### Background logging
+- `LoggerEngine` (owned by `ZZubiRomerApp`) holds all state, not the screen.
+- `LoggerService` runs while connected: foreground type connectedDevice, a partial wake lock,
+  and a notification showing the rate and rows recorded, with a Disconnect button.
+
+### Trouble codes and ECU reset (Diagnostics tab)
+- The definition's `dtcodes` are read in batches: tmpaddr = current, memaddr = stored, and
+  0xFF in both means unsupported. ECUs with init data under 104 bytes stop before D488, as in
+  RomRaider.
+- **Clear codes** sends RomRaider's ECU reset (write 0x40 to 0x000060). This also resets
+  learned values, so the app asks for confirmation first. Polling then pauses for 4 s while
+  the ECU restarts, and the codes are read again.
+
+### Learning values (Diagnostics tab)
+- What's read: IAM (E1/E31), A/F learning #1/#2 (E13-16 / E44-47 / E62-65), vehicle info
+  (ECT, IAT, battery, ATM...), and the FLKC table. The FLKC table is at E1+2, E31+0x14 or
+  E173; E41/E173 values are 4 bytes with an 8-byte stride.
+- The A/F airflow ranges and the FLKC load/RPM axes come from ROM addresses in the ECU
+  definition. They're always read big-endian, as RomRaider does, even though the defs say
+  `endian="little"`. Without a matching ROM, the A/F values show with A-D headers and the
+  knock table is skipped.
+- **On CAN the ECU rejects these reads,** so (as in RomRaider) the app closes CAN, reads over
+  K-line on the same cable, reopens CAN and resumes logging. It refuses while recording.
+- Colours follow RomRaider: negative values red, positive A/F learning blue. Tables fit the
+  screen width.
+
+### Defaults on a new install
+- Both definitions are inside the APK and load with no setup. Android backup is off, so a
+  reinstall doesn't restore old settings. An imported definition that can't be read any more is
+  replaced by the default.
+
+### Default ECU definition (`assets/ecu_defs_combined.xml`)
+- Merged from three files:
+  - `ecu_defs.xml` (RomRaider 0.8.3.1b, 334 ROMs)
+  - `RR_AZ1N100M.xml` (ECU id 8B32783107)
+  - `adm-2011_WRX_ecu_defs-REV1.xml` (AZ1G900C, ECU id 7452584007)
+- The two extra files each carried their own, different `32BITBASE` (1594 and 1524 tables
+  against 1518). They were renamed `32BITBASE_AZ1N100M` / `32BITBASE_AZ1G900C`, so every ROM
+  keeps the base it was written for. The result is 338 ROMs with no duplicate ids.
+- Checked against RomRaider on the car: AZ1N100M gives 4 A/F columns, 5 load columns and
+  7 RPM rows.
+
+## Look
+
+- **Logo (0.50):** the chip-and-helmet icon followed by "ZZubiRomer" in Segoe UI Black italic, in
+  each skin's colours, see-through, 997x135: `logo_<skin>.png`, drawn by `tools/make_logo.ps1`
+  (rerun it after changing the artwork; it needs the Segoe UI Black font, standard on Windows).
+  The night logo is dimmed. RomRaider asked that their artwork not be used, so the RomRaider LOGGER
+  logo, the ship icon and the scripts that made them were removed at the rename.
+- The default skin's title bar is a pale sky gradient across the whole width and behind the status
+  bar; the phone's clock and icons turn dark on it.
+- **Skins** (⋮ menu, saved; `ui/Theme.kt`). Each has a fixed look and doesn't follow the
+  phone's light/dark setting.
+
+  | Skin | Look |
+  |---|---|
+  | **Default** (default) | Light-blue sky; the title bar blends into the logo |
+  | **Subaru** | Navy night-sky gradient, silver/blue stripes |
+  | **Subaru WRX** | WR Blue gradient, gold buttons, gauges and stripes |
+  | **Subaru WRX STI** | Carbon-fibre weave, cherry red, red/white/red stripe |
+
+  The dark skins set bright text colours explicitly, and the Scaffold passes the skin's text
+  colour down. Before that fix, text outside the cards was black.
+- **Buttons:**
+  - Connect tab: **Default**, then **+ Logger file**.
+  - Diagnostics tab: **Default**, then **Import ecu_defs.xml**.
+- **App icon (0.50, design chosen by the user 2026-12-10 after several rounds of mockups):** an 8x8
+  map fills the whole tile, coloured like the ROM editor's tables (the user's screenshot): yellow at
+  the bottom left through orange, red and purple to blue at the top right, in slightly uneven steps.
+  White axes. A large light grey microchip marked "ZZ" (Segoe UI Black italic, stored as outlines)
+  sits upper left, and the Performance tab's helmet (red, black visor) lower right, both pulled
+  towards the centre. A smooth white dyno-style curve with a black edge runs over the top of both
+  (crossing the chip's corner and the helmet's shell) to an arrowhead.
+  - Turned down along the way: a jagged line ("a jagged line would represent a bad tune"), a
+    realistic helmet, a black border round the map, and an orange line.
+  - In the launcher icon the map carries on past the design to fill the whole 108 grid, so no edge
+    shows whatever shape the launcher cuts.
+  - Everything comes from `tools/make_logo.ps1`; don't edit the generated files by hand. It writes
+    `tools/icon.svg` (the design, 72x72 units) and `tools/icon.png`, the launcher icon
+    `res/drawable/ic_launcher_foreground.xml` (the 72 design centred in the 108 grid; background
+    `@color/ic_launcher_background` #111111, hidden by the map), `ic_launcher_monochrome.xml` for
+    themed icons (axes, curve, the chip with ZZ cut out and the helmet, no map), and the banners. Edge (headless) renders the SVG for the
+    banners. `-NoBanners` writes only the icon files.
+  - On the Pixel launcher, a coloured ring around the icon in the bottom row is the launcher's
+    "suggested app" highlight, not part of the icon.
+- **Removed from the app** at the user's request: the sample definition and the Simulated
+  ECU. Both are kept for the unit tests only.
+
+## Dashboard (`ui/DashboardScreen.kt`)
+
+- **Header:** the rate (both rates in CAN + K-line mode) and Record, then the **Dials** and
+  **Night** switches on the row below. Long units go under the value in tiles. The
+  switches are labelled, and tapping the label or the switch toggles them. Both settings are
+  saved.
+- **Dials** (on) sweep 270° with ticks, a needle, the value under the hub, and the name with
+  min/max at the bottom. A thin red band marks the redline zone. One selected parameter shows
+  as one big dial. With Dials **off**, the gauges show as tiles.
+- **Dial scales** (`logger/GaugeRange.kt`, 2026-11-30): the definition gives none for many parameters, so
+  10 of the user's 23 dials had no needle. Those now use a usual scale for their units, widened to fit
+  the values seen; they set no automatic redline. The dial's text ignores the phone's font size.
+  The STI skin's dials are orange (`Skin.dial`, at the user's request; yellow was tried first); red still means a warning.
+- **Dial scale set by the user** (`scale_` settings, per parameter and units): in the long-press window,
+  for dials and tile bars. Both ends needed, maximum above minimum, negatives allowed. It doesn't
+  widen, and doesn't change the automatic redline. A gauge with no alarm can now be saved with the
+  threshold empty. Works on the phone (confirmed by the user).
+- **Redline and knock warnings: off unless set** (V1.2, user's decision 2026-12-01). There are no automatic
+  redlines any more. The "Redline warning" switch is `warn_`; a redline set before it existed, on a gauge with
+  no alarm, still counts as on. Alarms start switched off, except when opened by "Set alarm".
+- **Dial look** (`ui/DialFace.kt`, `logger/DialTicks.kt`): metal rim, shaded face, numbered scale, glowing arc,
+  tapered needle. The face is cached and only the arc and needle are redrawn.
+- **Arranging** (`ui/GaugeGrid.kt`): hold and drag; holding without moving opens the settings on letting go.
+  The order is saved as `order` (a list; the old `selected` set is read once). Moves use the Initial pass, so
+  the grid doesn't scroll under the finger.
+- **Offline** the selected gauges show with no values and can be arranged and set up. Units are now saved, by
+  name (`unit_`). With Graph on (V1.2.1), graphs stay at the last sample of the last session.
+- **Share** opens the system picker in Download/ZZubiRomer, then the share sheet with read access to those files.
+- **Sideways** (`isCompact`: height under 480 dp): `CompactFrame` puts the tabs in a narrow bar on the left with
+  no title bar; the Dashboard header is one row; dials are sized so a whole gauge fits the height; graphs are
+  two across. Tablets keep the normal layout.
+- The screen is kept on (`keepScreenOn`) only while the Dashboard tab shows.
+- **Switches** show as a green (ON) or red (OFF) circle, grey when unread, in dials and tiles.
+- **Night mode:** black dashboard, amber gauges, bright red warnings, a dimmed logo and bottom
+  bar with no stripes, and screen brightness at 8% while the Dashboard is showing.
+
+### Lowest/highest values and alarms (`logger/Telemetry.kt`)
+- Every sample is checked by the engine, so nothing is missed between screen refreshes or with
+  the screen off. Everything is kept per parameter **and units** (a threshold in F doesn't apply
+  in C; the lowest/highest values restart for units shown for the first time).
+- MIN and MAX show under each gauge. **Reset** clears them and the graph history, as does
+  connecting. Switch parameters have no MIN/MAX or alarm.
+- **Alarm:** a switch under each gauge. Tap its text (or long-press the gauge) to set Above or
+  Below, a positive or negative threshold, and Beep. Saved. It goes off strictly past the threshold.
+- The gauge flashes for at least 1 s. The beep repeats about every 0.3 s while past the
+  threshold. The Log gets a line, at most one per parameter every 10 s.
+- **An alarm that has gone off stays highlighted until Reset** (`Telemetry.latched`), through disconnecting and
+  reconnecting, but not the app being closed. Changing or switching off the alarm clears it. Alarm lines in the
+  Log are red.
+- **Beep delay (2026-11-29):** it was a few seconds late in the car, though the Log detected each
+  crossing within the second. Likely the sound output waking up, Bluetooth especially (not
+  proven). `AlarmSound` now plays silence all the time while connected with a beeping alarm, so
+  the output is ready, and beeps from the **phone speaker**. On the emulator: detection to sound about 0.15-0.17 s.
+  **In the car:** at 1500 rpm it sounded from the phone with Bluetooth connected (15:41).
+- **Beep plays from the phone only (user's decision, 2026-11-30).** The Bluetooth option worked once it
+  asked for the Bluetooth output by name, but no music would play while the app was on, so it was
+  removed. The old `beepSpeaker` setting is ignored. Works with the screen locked; turning Beep off
+  silences it (both confirmed by the user). The beep also plays while music plays over Bluetooth (user).
+- An alarm that's on **replaces** the gauge's redline and negative-knock flashing.
+
+### Live graphs (`ui/GraphView.kt`)
+- The **Graph** switch on the Dashboard. One graph per parameter with automatic scale, over the
+  last 10, 30, 60 or 120 s, drawn at up to 30 frames/s. Always dark, like RomRaider's.
+- **Combine** overlays up to 8 lines, each on its own scale (tap a name to hide it). **Pause**
+  freezes a copy while logging carries on. Tap or drag sideways to read values at a moment; tap
+  again to clear. An alarm's threshold is a dashed red line when in view (separate graphs).
+- History is the last 16,384 samples per parameter, recorded even when graphs aren't showing.
+  Thinning keeps each step's lowest and highest, so spikes stay visible. Over 2 s without data
+  is drawn as a gap.
+
+## Profiles (`logger/Profile.kt`, `ui/Files.kt`)
+
+Saved from the Connect tab to Download/ZZubiRomer/profiles as `<name>.zzprofile`: tab-separated text with the
+connection options, look, selected parameters in order, units, alarms, redlines, warnings and scales. Loading
+replaces all of those; it needs to be disconnected, skips bad lines and parameters the definition lacks, and
+refuses other files. Android lists only files this installation made, so others are opened with Browse.
+
+## Saving from the Diagnostics tab
+
+**Save** appears once results have been read. Files go to Download/ZZubiRomer, named by the time
+of reading (`logger/Reports.kt`, `ui/SaveReport.kt`):
+- Trouble codes: `romraiderDTC_yyyyMMdd-HHmmss.csv`, also when no codes are set.
+- Learning values: `romraiderLTV_yyyyMMdd-HHmmss.png`, named and laid out like desktop
+  RomRaider's, and the same values as `.csv`. The car's 15:19:58 picture has the same vehicle,
+  A/F and knock-table axes as desktop RomRaider's of 2026-11-04 (only readings and units differ).
+  2026-11-30 17:11:40: the screen and the saved picture match in every value visible on both.
+- The tables shrink their text (11 to 8 sp) to fit; only then do they scroll, with the first column fixed
+  (2026-11-30: the RPM column was cut off on the S25+). CSVs are plain ASCII with no byte-order mark,
+  which Google Sheets showed as text. Fix confirmed by the user.
+
+## Performance tab (`logger/Performance.kt`, `ui/PerfController.kt`, `ui/PerfSheets.kt`, `ui/PerformanceScreen.kt`)
+
+Added in V1.3 (user's request, 2026-12-02). Everything comes from the ECU's own readings: P9 vehicle
+speed, P8 rpm, P13 throttle, P11 intake temperature, P24 air pressure, P58 A/F and P25 boost (all CAN).
+While a run is armed and not recording, only those are polled, for the highest rate (86/s on the emulator).
+
+- **Timer (`DragTimer`):** waits for 0 km/h, starts as the car moves, back-projecting the launch.
+  Distance is the trapezoid sum of speed. Strip marks (60', 330', 1/8, 1000', 1/4) use a 1 ft rollout;
+  0-60 and 0-100 don't. Trap speed is the average over the last 66 ft. Ends at the quarter, when
+  speed falls 8 km/h below its peak, or after 60 s. The ECU gives whole km/h, so expect about ±0.1 s.
+  Simulated check: 0-100 5.558 s against 5.556 true; 1/4 12.910 s @ 119.53 mph.
+- **Road dyno (`DynoPull`, `DynoCalc`):** a pull starts at ≥90 % throttle and ≥1500 rpm; it ends when
+  throttle drops 15 points, rpm falls 300 below its peak, or after 40 s. Road speed comes from rpm and
+  gearing (tyre radius × 0.97 for squat), the gear from rpm/speed or the user's choice.
+  F = m_eff·a + ½ρCdA·v² + Crr·m·g, with m_eff = m(1.04 + 0.0025(gear·final)²) for rotating mass, and
+  ρ from intake temperature and air pressure. Optional SAE J1349 correction. Results in 100 rpm
+  bins, smoothed over 3. The crank figure divides by (1 − loss). Simulated check: auto gear 3, curve
+  shape right; the 6 % shortfall against the sim matches the sim using the tyre radius without 0.97.
+- **V1.3.1, the car test of 2026-12-03:** pulls ended after 580 and 731 rpm. The 30 Nov log (20:22) shows
+  why: on this STI, P13 Throttle Opening Angle reads 100 % with the pedal at only 35 %, because the ECU
+  opens the plate fully and controls torque with boost, and moves the plate itself. So a pull started on
+  part pedal and ended when the ECU closed the plate. Now full throttle is judged by **P30 Accelerator
+  Pedal Angle** (P13 only if the ECU lacks P30). An end must be seen in two readings in a row. Time on the
+  limiter is trimmed (the pull ends where rpm first reaches its top). The Log says why a pull ended, the
+  card shows why it failed, and **Save readings** writes `zzubiromerPull_*.csv` with the pedal and plate.
+  Emulator check with the plate dropping to 62 % mid-pull: the pull carried on to 6900 rpm, 226.9 whp.
+- **V1.3.2, from the second car test (2026-12-03 evening):** the pull worked (2459–5471 rpm in 3rd,
+  267.6 whp; the driver lifted early) and the timer gave a slip (road too short for the 1/4 mile).
+  Fixes: the dyno sheet's peak figures moved to a line above the chart, and the end names are pushed
+  apart (in hp and lb-ft the curves always cross at 5252 rpm, and this pull ended at 5250, so the
+  labels sat on each other); the A/F and boost names sit above their panels. **Save** turns into
+  **Saved** once done, and Share after Save reuses the files (three taps had made three copies).
+  The "Pull worked out" note is normal text, not the theme's red. K-line alongside CAN gets three
+  tries, 1 s then 2 s apart, because after re-plugging it didn't answer the first time.
+- **V1.3.3:** the Dashboard tab icon is a dial and the Performance icon a racing helmet, drawn as
+  ImageVectors in `ui/AppIcons.kt` (the extended icon library isn't a dependency). The dashboard's
+  Record button is **Connect** (or **Retry**, **Connecting…**) until connected, using the link chosen
+  on the Connect tab. **Open** on the Performance screen (by Save and Share, and at the bottom) opens
+  the picker in Download/ZZubiRomer/performance; the file picked opens in its own app (`viewFile`).
+- **V1.3.4:** the helmet redrawn to the user's reference picture: a round shell cut straight across
+  the bottom, a slanted visor, the visor's hinge ring and a stripe along the bottom edge.
+- **V1.3.5:** the helmet traced more closely from the user's picture (they chose the filled one of a
+  filled and an outline preview): tipped forward, flat face, visor outline with hinge ring and divider,
+  and a band under the stripe. Drawn as four filled paths; the gaps are the white lines.
+- **V1.3.6:** RomRaider's Plugins (external sensors). See [External sensors](#external-sensors-plugins).
+- **V1.3.7:** the first car test had the LC-1 out of the exhaust and not calibrated, with its own gauge
+  reading 22.1. The app showed no value and a min/max of -2. RomRaider's decoder ignores every status
+  except a reading or an error, so the decoder now reports the MTS status through `says` and in the Log
+  (with the first 4 bytes), and the plugin line reads "The device says: …". Missing values are now blank
+  cells in the CSV; the screen's "—" came out as "â□□" in Google Sheets.
+- **V1.4.0:** ROM editor on the Diagnostics tab (user's request 2026-12-06, reversing the 2026-11-29
+  decision). See [ROM editor](#rom-editor-corerom-uiromcontrollerkt-uiromscreenskt).
+- **V1.4.1:** the ROM editor can read EcuFlash's definitions too (the user picks the ROM's XML and the files
+  it includes). The table search no longer autocorrects.
+- **V1.4.2:** RomRaider's logger-control switch: with **Rear defogger starts the log** on (pref `defogLog`, also in
+  profiles), the poll also reads S20 (Rear Defogger Switch, 0x64 bit 5) as an unseen extra, like the ignition
+  watch. `DefoggerSwitch` reacts only to a change confirmed by 2 readings in a row (on = start, off = save), so a log
+  started or stopped by hand is left alone; until the first reading it counts as off, so a defogger already on
+  starts a log (RomRaider's behaviour). Checked in the emulator over CAN: on → recording, off → 392 rows saved.
+  Also the README's features list was brought up to date (external sensors, ROM editor).
+- **V1.4.2, map held sideways:** the user's S25+ showed only 2½ rows. In `isCompact()` the map now hides the tab
+  rail (`CompactFrame` checks `rom.openTable`), puts the trace switch in the title row and the axis line in About,
+  and the edit buttons in a 124 dp column beside the grid (`EditColumn`) only while a cell is selected. About 8
+  rows show on the emulator.
+- **V1.4.3:** from the first car test of the live trace (it worked): the live cell is now a thick cyan frame
+  (`LIVE` 0xFF00E5FF, 5 dp inside 9 dp black, 3 dp past the cell) and a cyan dot, to see from a distance; cyan
+  isn't in the heat scale and the selection stays white. **Save image** (`RomController.saveTraceImage` →
+  `TraceImage.draw`, Android Canvas, not Compose) writes `Download/ZZubiRomer/trace_<table>_<yyyyMMdd_HHmmss>.png`:
+  values in heat colours, unvisited cells dimmed 60 % toward dark grey, visited ones outlined by time spent with
+  the % of samples under the value, and a heading with the ROM, axes, time and sample count. A Toast says where.
+  Checked in the emulator (Primary Open Loop Fueling, 2240×1624 px).
+- **V1.4.3 car test (2026-12-07/09):** trace, Save image, both definition sources and the rear-defogger log all
+  worked on the S25+.
+- **V1.4.4:** an open map keeps the screen on while connected/waiting or tracing (`view.keepScreenOn`, as the
+  Dashboard). The table list's search and open categories live in `RomController` (`query`, `expanded`; categories
+  also in pref `romExpanded`), and DiagnosticsScreen makes its scroll state before the map's early return, so Back
+  lands where it was. The ROM is remembered (pref `romUri`, persistable read permission) and reopened by the
+  controller's last `init` (it must come after every field `open()` touches); a missing file is forgotten with a
+  console note. Profiles keep `rom` and `romDefs` (EcuFlash uris joined by |); loading one opens it unless the open
+  ROM has unsaved changes. The banner shows `V<versionName>` (from PackageManager; no BuildConfig), under the
+  connection dot when sideways.
+- Paths are now written as `Download/ZZubiRomer` (the folder's real name), as the user pointed out.
+- The tab labels shrink together to fit (the S25+ showed "Performanc").
+- **Car profiles (`CarProfile`):** weight, tyre, gears, final drive, Cd, area, Crr, loss. Kept in
+  prefs (`car_<name>`, `carSelected`) and in saved profiles as `car` lines. The default is the STI.
+- **Sheets:** the time slip (900×1560 receipt) and dyno sheet (1800 wide, power red, torque blue, A/F
+  and boost panels) are drawn on a bitmap with the skin's RomRaider logo as a faint watermark.
+  Saved with their readings as CSV to Download/ZZubiRomer/performance; Share saves first.
+
+## External sensors (Plugins)
+
+RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.romraider.logger.external.*` sources.
+
+- **Hardware (tested by the user on 2026-12-05):** phone → USB-C hub → OpenPort 2.0 and a USB-to-serial
+  adapter together. The user's adapter is a Prolific PL2303 (COM5 on Windows), wired to an Innovate LC-1.
+  With both on the hub, the OpenPort read learning values while a serial-terminal app showed the LC-1's bytes.
+- **Serial driver:** `com.github.mik3y:usb-serial-for-android:3.8.1` (MIT, from JitPack; the repository is
+  limited to that group in `settings.gradle.kts`). It handles Prolific, FTDI, CH340, CP210x and CDC.
+  `transport/UsbSerial.kt` lists the adapters, leaving out the OpenPort (0403:CC4D), and opens them at 8N1.
+- **Decoders:** `logger/external/ExternalPlugins.kt` has the 14 plugins in RomRaider's menu order, each
+  with its baud, sensors and a decoder (`push` a byte, maybe get a reply to send; `idle` after 1 s of
+  silence; `opening`/`closing` commands). Most only listen. NAW asks with 0x07; Ecotrons sends
+  CONNECT/START/STOP; TXS sends the logger number. Phidget is listed but can't be turned on (native
+  library, no Android build). The LM-2 MTS plugin isn't in RomRaider's menu, so it's left out.
+- **Innovate (LC-1):** MTS at 19200. Header `b0&0xB2==0xB2`, `b1&0x80`; status `(b0>>2)&7`: 0 is a
+  reading, 4 warming up (nothing shown), 6 an error (shown as minus the code).
+  `AFR = (lambda+500)·AF/10000`, capped at 20.33. Statuses 1 (O2 % in free air), 2 (free-air
+  calibration running), 3 (needs free-air calibration) and 5 (heater calibration) are shown under the
+  plugin, not as values.
+- **Parameters:** each sensor is a `LoggerParam.External` (id `X_<PLUGIN>_<KEY>`, category "External
+  sensors"), added to the protocol's params by `LoggerEngine`. They're always in the supported and
+  known sets, so "Only this ECU's parameters" and Scan ECU don't hide them.
+- **Running (`ui/ExternalSensors.kt`):** plugins that are turned on (prefs `extPlugins`, adapter choice
+  `extPort_<id>`) start when the ECU connects and stop on disconnect. Each runs on its own IO coroutine
+  and retries every 3 s. A plugin uses its chosen adapter or the first free one. Values older than 2 s
+  show as "—". The poll loop merges `external.readings` with the ECU's, so gauges, graphs, alarms and the
+  CSV get them. When only external sensors are ticked, it publishes every 50 ms.
+- **Demo:** the emulator has no USB serial, so the demo copy swaps `ExternalSensors.findAdapters` for
+  `FakeSerial` (a fake Prolific adapter sending Innovate packets). Never in the real source.
+- **Not tested on real hardware:** every plugin except Innovate. Plugin choices aren't saved in profiles.
+
+## ROM editor (`core/rom`, `ui/RomController.kt`, `ui/RomScreens.kt`)
+
+- **Definitions (RomRaider):** from the same ECU definition the learning view uses
+  (bundled `ecu_defs_combined.xml` or the imported one). `RomDefinitionParser.forImage` reads the
+  file twice: once for every `<romid>`, to find the ROM whose `internalidstring` is at its
+  `internalidaddress` in the image, then for the tables of that ROM and its `base` chain only. Tables
+  are merged base first, attribute by attribute; axes merge by `type`. AZ1N100M → 32BITBASE_AZ1N100M
+  gives 321 tables (58 3D, 153 2D, 110 switches). The user's own `RR_AZ1N100M.xml` gives the same 321
+  and no MerpMod tables; those are only in EcuFlash's metadata.
+- **EcuFlash definitions (`core/rom/EcuFlashDefinition.kt`):** the user picks several files at once
+  (persisted URIs in pref `ecuFlashDefs`). The ROM is matched by `<romid>`. Its `<include>`s are found by
+  xmlid among the picked files, deepest first, and a missing one is named in the error. Scalings are shared
+  by name; ROM files match child axes by name (then type, then position); `bloblist` scalings become
+  switches. Formats are printf-style (`%.2f`, `%02x`), handled in `RomScaling`. EcuFlash axes have no
+  logger id, so `AXIS_PARAMS` maps axis names to the parameter RomRaider's defs use most for that name
+  (Engine Speed P8, Engine Load E32, Coolant Temperature P2, ...). If the ROM isn't in the picked files,
+  the RomRaider definition is used and the card says so.
+- **AZ1N100M from EcuFlash's metadata:** AZ1N100M.xml + 32BITBASE.xml give 320 tables (EcuFlash says 325:
+  four trouble codes and "Minimum IPW" are only in the ROM's file, with no base description). Every switch
+  matches a state; the maps match EcuFlash. **MerpMod:** 32BITBASE.xml describes the MerpMod tables, but
+  AZ1N100M.xml gives none of them an address, so EcuFlash shows those categories empty too. They appear
+  only for a MerpMod-patched ROM, whose patcher supplies its own XML.
+- **Byte order:** everything is read big-endian. RomRaider's 32-bit defs mark float axes
+  `endian="little"`, but the values in AZ1N100M are big-endian (checked against EcuFlash).
+- **Layout:** 3D data is row by row (rpm rows, load fastest) unless `swapxy`. A 2D table runs along
+  its one axis and is shown as a single row. Static axes use their `<data>` labels.
+- **Files:** `.bin` as is; Intel HEX if the file starts with `:` and is text (a binary renamed `.hex`
+  is read as binary). It's saved in the format it came in.
+- **Checksums:** Subaru's table, 0x480 bytes before the end (0xFFB80 on 1 MB ROMs): up to 17 entries of
+  start, end (inclusive), checksum; the words in the range plus the checksum add up to 0x5AA5A55A.
+  AZ1N100M has 11 ranges. Save as… fixes them all. Checked: an edited save differed from the
+  original only in the cell and checksum entry 0, and every checksum was valid.
+- **Editing:** values go through `to_byte`, rounded and clamped to the storage type. `bump` moves at
+  least one stored step, so +0.2° on a 0.35° map still moves. The original bytes are kept for change
+  marks and Undo.
+- **Live trace:** an axis's `logparam` names the logger parameter (E32 load, P8 rpm, ...); aliases
+  map E32 to P200. Readings are converted to the axis's units where it knows how (°F/°C and
+  pressures). `axisPosition` gives a fractional index, clamped at the ends. The recorded trace counts
+  readings per nearest cell in the controller, so it keeps recording on other tabs.
+- **UI:** an open table fills the Diagnostics tab, so the tab bar and insets stay right (a full-screen
+  dialog drew under the navigation bar). The open table is kept in `RomController.openTable`.
+- **Not done:** see the end of this file.
+
+## Flashing (`flash/`, `ui/FlashController.kt`, `ui/FlashScreen.kt`)
+
+- **History:** built as RR Logger V2 on branch `v2-flash` (from V1.4.4, b9c2ebf, 2026-12-09;
+  2.0.0-beta1, id `dev.rrlogger.v2`). That work, commit cf03131, is what ZZubiRomer 0.50 starts from.
+- **What it is:** a port of FastECU's "subarucan" method
+  ([FastECU 2b78301](https://github.com/miikasyvanen/FastECU/tree/2b7830156de3ada116583f83a5ecee87c9a06c5c),
+  `flash_ecu_subaru_denso_sh7058_can.cpp`) for SH7058 CAN ECUs, using the existing OpenPort code.
+  Background and the protocol tables: `docs/flashing-feasibility.md`.
+- **State:** Compare and Test write are on. Real write is built but behind the "Bench testing" switch
+  (off every time the page opens, a checkbox, then WRITE typed) until the bench tests in MANUAL.md
+  ("Bench tests before real writes") pass. Everything has only run against `SimulatedEcu` (unit tests,
+  and the emulator with a scratch copy that swapped in the simulator; no demo code is in the source).
+- **Files:** `SubaruCrypto.kt` (seed/key, payload cipher, kernel prep, CRC32), `Sh7058.kt` (the
+  16-block table; `eraseAddress()` refuses FB01–FB08 and anything not in the table), `Kernel.kt`
+  (kernel frames, `Recovery` flush frames), `FlashLink.kt` (OpenPort ISO15765 on 7E0/7E8, battery via
+  `atr 16`, raw CAN frames), `FlashJournal.kt`, `Flasher.kt` (the whole sequence). Kernel:
+  `assets/flash/ssmk_can_tp_sh7058.bin` + `KERNEL-SOURCE.txt`; the app checks its SHA-256 before upload.
+- **Kernel not rebuilt:** no sh-elf-gcc on this PC, so it's the prebuilt from FastECU-kernels 686043e
+  (identical to FastECU's copy). Rebuilding and comparing is a to-do. EcuFlash's kernel isn't used.
+- **CRC32 correction:** the kernel's CRC32 is reflected with polynomial **0x5AA5A55A**, not the zip
+  polynomial the feasibility doc first said ("123456789" → 80C032AB). Golden values for the seed/key,
+  cipher and CRC were made from a line-by-line C# copy of FastECU's C and are in `FlashCryptoTest`.
+- **Differences from FastECU:** kernel ID sent as one 5-byte frame; no empty trailing `B6` chunk after
+  the kernel upload; ECU restart with the kernel's `FF C8` reset after the final verify (FastECU never
+  resets, it tells you to switch the ignition off); on resume of a compare or test write the app sends
+  `21` again so the flash stays locked; nothing is restarted while a block reads blank.
+- **Kernel quirks found in its source:** an erase address that isn't an exact block start erases
+  block 0 (FB01), so `Sh7058.eraseAddress()` only takes table entries. Its ISO-TP receive waits forever
+  for the rest of a cut-off multi-frame message, so after a drop it must be fed.
+- **Resume:** each run starts with a kernel ID request. If the kernel answers, it skips login. If not,
+  it flushes: the journal (`files/flash-journal.txt`, written with fsync + rename) saves each erase and
+  commit before it's sent, and the flush sends that message's own remaining frames over raw CAN. With
+  no saved message it sends 80 filler frames that complete any half message as an erase/commit at
+  0x0E0000 (FB16, which a write can rewrite) or a CRC; blank filler would complete an erase at 0 = FB01.
+  In compare/test sessions the flash is locked, so nothing is written either way. Then it compares and
+  rewrites only blocks that differ. Up to 5 reconnects × 3 resumes. A session left "erasing" without a
+  verified write blocks the reset and shows "LEAVE THE IGNITION ON".
+- **Tests:** `app/src/test/java/dev/zzubiromer/flash/` (37 tests): crypto golden values, the block
+  table, kernel frames, and 25 Flasher scenarios against `SimulatedEcu` (the erase bug, the receive
+  hang, AND-only flash, stuck blocks, drops before/after/mid message, power loss, unplugged cable,
+  low battery, wrong ECU, forgetful journal). 149 tests in all pass.
+- **Bench to-do (before real writes go on):** see MANUAL.md. In short: `atr 16` format and long
+  `att` writes on the real cable; the raw-CAN flush on a hung kernel (cable pulled mid-`22`, mid-erase,
+  mid-commit); the `FF C8` reset; power cut mid-write then login without IDs; the bootloader's `B6` and
+  `31` replies and timing; the `10 03`/`10 43` session; a full write and verify on a spare ECU; test
+  write on the bench then the car; erase/commit timeouts; the battery limits; wake lock and screen;
+  rebuilding the kernel.
+
+## Rename to ZZubiRomer (0.50, 2026-12-10)
+
+- **Why:** RomRaider asked that their artwork not be used, and the user chose a name of its own:
+  **ZZubiRomer**, with version numbering restarted at **0.50** (versionCode 50).
+- **What:** RR Logger V2 (commit cf03131 on `v2-flash`) was copied without its git history into a
+  new folder, `ZZubiRomer`, for a new GitHub repository. The old `RRLogger` folder and repository
+  are left as they were (the user plans to delete the old repository).
+- Package and application id `dev.rrlogger` → `dev.zzubiromer` (folders too), app class
+  `ZZubiRomerApp`, theme `ZZubiRomerTheme` / `Theme.ZZubiRomer`, prefs file `zzubiromer`, Gradle
+  project `ZZubiRomer`. No `.v2` suffix: it's one app now, and installs as a new app next to RR Logger.
+- Saved files go to `Download/ZZubiRomer` (performance files `zzubiromerSlip_`, `zzubiromerDyno_`,
+  `zzubiromerPull_`). Log, trouble-code and learning-value files keep RomRaider's `romraiderlog_`,
+  `romraiderDTC_` and `romraiderLTV_` names (RomRaider's own log format).
+- Profiles: header `ZZubiRomer profile 1`, extension `.zzprofile`. RR Logger profiles
+  (`RRLogger profile 1`, `.rrprofile`) still open with **Browse**; `ProfileTest` covers it.
+- Artwork: see "Look". The default skin is labelled "Default" instead of "Default (RomRaider)".
+- **Still showing the old logo:** the manual's screenshots in `docs/images` were taken before the
+  rename and show the RomRaider LOGGER banner. Retake them before the repository is made public.
+
+## Licence and sharing
+
+- **GitHub:** RR Logger was a private repository (started 2026-11-29). ZZubiRomer starts a new
+  repository with fresh history (no old commits, so no old author email or RomRaider artwork in it),
+  created and published by the user with GitHub Desktop. `.gitignore` leaves out the APK (`dist/`),
+  signing keys, car logs and `local.properties`. Before making it public: retake the manual's
+  screenshots (they show the old logo) and check the Subaru skins carry no Subaru badge artwork.
+
+- GPL v3 since 2026-12-09 (user's decision), before that GPL v2. The port is derived from RomRaider
+  and bundles its definition files; RomRaider is "GPL v2 or any later version", which allows taking
+  up v3. The reason was to allow FastECU-derived flashing code later (FastECU and its kernels are
+  GPL v3; see `docs/flashing-feasibility.md`). `LICENSE` is the FSF's verbatim GPL v3 text
+  (SHA-256 8CEB4B9E…B903). RomRaider's credits stay in the README and source headers; the bundled
+  usb-serial-for-android library is MIT, which is compatible. Versions up to 1.4.4 went out as v2.
+  Anyone given the APK is entitled to the source.
+- The RomRaider project asked that their artwork not be used (2026-12-10), so none of it is in
+  ZZubiRomer. Their definition files and the port's code stay, credited, under the GPL.
+
+## Not done / next steps
+
+- **Left out for now (user's decision):** TCU logging, and a wideband through the OpenPort's own
+  2.5 mm jack (the Plugins use a separate USB-to-serial adapter instead).
+- Other RomRaider logger features not ported: the OBD/NCS/DS2 protocols, and Bluetooth
+  ELM327/OBDLink adapters.
+- **Phase 2 (Bluetooth ELM327): dropped** (user's decision, 2026-11-30). It can't match the OpenPort's
+  logging: Extended parameters and learning values are unlikely over it, and it's slower.
+- **Dropped (user's decision, 2026-11-29):** Android Auto (Google blocks sideloaded Car App Library
+  apps in real cars). The ROM editor was dropped then too, but was added in V1.4.0 at the user's request.
+- **ROM editor, not done:** flashing the car from the phone (it is behind a bench-testing switch
+  until bench tests pass; see "Flashing"), editing axes,
+  BitwiseSwitch tables, and a trace that averages a logged value (such as AFR) per cell.
+- **Head unit:** Pioneer DMH-Z5350BT, wired Android Auto only. No way found to run this app on it or
+  use its USB port for the OpenPort. No HDMI; the AV input shows video only when parked with the
+  handbrake on (manual p. 60). An Android tablet is the suggestion if a bigger screen is wanted.
+- **iPhone port:** dropped (user's decision); iOS apps can't use the OpenPort over USB.
