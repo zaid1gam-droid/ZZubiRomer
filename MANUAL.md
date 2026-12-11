@@ -77,7 +77,7 @@ next to RR Logger and starts with default settings. Load your old profile with *
 
 ## 5. Connect tab
 
-<img src="docs/images/connect.png" width="280" alt="Connect tab">
+<img src="docs/images/connect.jpg" width="280" alt="Connect tab">
 
 ### Connection
 
@@ -151,7 +151,7 @@ What the line under a plugin means:
 
 ### Profile
 
-<img src="docs/images/profile.png" width="280" alt="Profile card">
+<img src="docs/images/profile.jpg" width="280" alt="Profile card">
 
 A profile keeps everything you've set up: the connection options, the selected parameters and their
 order and units, alarms, redlines, dial scales and the look. It doesn't include the definition files.
@@ -180,7 +180,7 @@ when the app closes. To share it, long-press the text, select it and copy.
 
 ## 6. Parameters tab
 
-<img src="docs/images/parameters.png" width="280" alt="Parameters tab">
+<img src="docs/images/parameters.jpg" width="280" alt="Parameters tab">
 
 - **Tick** a parameter to show and record it. Fewer parameters give a faster rate.
 - **Search** by name, or by exact id such as `P8`.
@@ -219,7 +219,7 @@ many parameters means about half the samples per second for each.
 
 | Dials | Tiles | Night |
 |---|---|---|
-| <img src="docs/images/dials.png" width="240" alt="Dials"> | <img src="docs/images/tiles.png" width="240" alt="Tiles"> | <img src="docs/images/night.png" width="240" alt="Night mode"> |
+| <img src="docs/images/dials.jpg" width="240" alt="Dials"> | <img src="docs/images/tiles.jpg" width="240" alt="Tiles"> | <img src="docs/images/night.jpg" width="240" alt="Night mode"> |
 
 The top line shows samples per second. In CAN + K-line mode with Extended parameters selected, it
 shows both rates.
@@ -236,7 +236,7 @@ shows both rates.
 
 **Holding the phone sideways**
 
-<img src="docs/images/sideways.png" width="560" alt="Dashboard held sideways">
+<img src="docs/images/sideways.jpg" width="560" alt="Dashboard held sideways">
 
 The tabs move to the left edge and the logo is left out, so the gauges or graphs get most of the screen.
 The dot at the top left shows the connection. Graphs sit two across, and a combined graph has its names beside
@@ -323,7 +323,7 @@ An alarm that's on takes the place of both.
 
 | Separate | Combined |
 |---|---|
-| <img src="docs/images/graph.png" width="260" alt="Separate graphs"> | <img src="docs/images/combined.png" width="260" alt="Combined graph"> |
+| <img src="docs/images/graph.jpg" width="260" alt="Separate graphs"> | <img src="docs/images/combined.jpg" width="260" alt="Combined graph"> |
 
 Turn on **Graph** on the Dashboard.
 
@@ -386,6 +386,10 @@ Things to know:
 
 ## 11. Diagnostics tab
 
+| Codes and learning values | Learning values read |
+|---|---|
+| <img src="docs/images/diagnostics.jpg" width="240" alt="Diagnostics tab"> | <img src="docs/images/learning.jpg" width="240" alt="Learning values"> |
+
 Connect first. The ignition must be on.
 
 ### Read codes
@@ -434,6 +438,10 @@ doesn't need the car, and it never writes to the ECU: flash the saved file with 
    the learning values use) and lists its tables by category. It also says whether the checksums
    are right.
 3. Tap a category, then a table. **Search tables** finds one by name.
+
+| ROM editor | Live trace on a map |
+|---|---|
+| <img src="docs/images/rom-editor.jpg" width="240" alt="ROM editor card"> | <img src="docs/images/trace.jpg" width="240" alt="Live trace on the open-loop fuel map"> |
 
 The ROM stays open: next time the app starts it opens the same file again by itself, until you
 press **Close**. The categories you opened and the search stay as you left them, and **‹ Back** from
@@ -568,7 +576,7 @@ with boot-mode recovery ready:
 
 ## 12. Performance tab
 
-<img src="docs/images/performance.png" width="560" alt="Performance tab">
+<img src="docs/images/performance.jpg" width="280" alt="Performance tab">
 
 A timer for 0-100 km/h, 0-60 mph and the quarter mile, and a road dyno. Both work out their
 results from the ECU's own readings, so they're estimates, not official times or a chassis dyno.
@@ -618,7 +626,7 @@ phone.
 It stops at the quarter mile, when the car slows down, or after 60 seconds. A run that ends early
 still shows the marks it reached.
 
-<img src="docs/images/timeslip.png" width="260" alt="Time slip">
+<img src="docs/images/timeslip.jpg" width="260" alt="Time slip">
 
 The time slip shows:
 - **60', 330', 1/8 mile, 1000', 1/4 mile:** elapsed times, from a 1 ft rollout as at a drag strip.
@@ -646,13 +654,19 @@ If a pull can't be worked out, the reason shows on the Road dyno card, and the L
 says why it ended. **Save readings** saves what was read, as `zzubiromerPull_yyyyMMdd-HHmmss.csv`, so
 you can look at it or send it for checking.
 
-<img src="docs/images/dyno.png" width="600" alt="Dyno sheet">
+<img src="docs/images/dyno.jpg" width="600" alt="Dyno sheet">
 
 The sheet shows wheel power (red) and torque (blue) by rpm, with peaks marked by dots and their
-figures above the chart, and A/F and boost below when the ECU supports them. Under the chart is an
+figures above the chart, and A/F and boost below when they're available. The A/F panel's title says
+where its figures came from. Under the chart is an
 engine estimate, using the drivetrain loss. Once a sheet is saved the button reads **Saved**;
 **Share** then sends the saved files instead of making a copy.
 
+- **A/F ratio from** appears when a wideband plugin is turned on (see Plugins on the Connect tab).
+  Choose the wideband rather than the **ECU front sensor**: the front sensor can't read richer than
+  about 11.1, so under boost it shows a flat line at that figure instead of the real mixture. The
+  wideband doesn't need to be ticked on the Parameters tab. If its plugin is turned off, **Arm**
+  says so.
 - **kW and Nm** switches units from hp and lb-ft.
 - **SAE correction** corrects to standard air (25 °C, 99 kPa) using intake temperature and air
   pressure. It lets runs on hot and cold days be compared.
@@ -688,7 +702,7 @@ Uninstalling the app doesn't delete them.
 
 ## 14. Skins
 
-<img src="docs/images/sti.png" width="280" alt="WRX STI skin">
+<img src="docs/images/sti.jpg" width="280" alt="WRX STI skin">
 
 Tap **⋮** at the top right to choose **Default**, **Subaru**, **Subaru WRX** or **Subaru
 WRX STI**.

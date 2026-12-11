@@ -226,7 +226,7 @@ object PerfSheets {
             curve(values, color, 5f, b, hi, lo)
             top += 250f
         }
-        if (hasAfr) panel(r.afr, Color.rgb(25, 135, 84), "A/F ratio (front sensor)")
+        if (hasAfr) panel(r.afr, Color.rgb(25, 135, 84), "A/F ratio (${r.afrSource})")
         if (hasBoost) panel(r.boostPsi, Color.rgb(196, 110, 0), "Boost (psi)")
 
         // Footer.

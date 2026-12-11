@@ -124,6 +124,27 @@ class PerformanceTest {
         assertEquals(150.0 / 0.8, r.crankKw, 4.0)
     }
 
+    @Test fun dynoNamesWhereItsAfrCameFrom() {
+        val car = CarProfile.STI
+        val samples = simulatedPull(car)
+        val ecu = DynoCalc.compute(samples, car, 3, sae = false).getOrThrow()
+        assertEquals("front sensor", ecu.afrSource)
+        val wb = DynoCalc.compute(samples, car, 3, sae = false, afrSource = "Innovate Wideband AFR").getOrThrow()
+        assertEquals("Innovate Wideband AFR", wb.afrSource)
+        assertTrue(dev.zzubiromer.ui.PerfCsv.dyno(wb).contains("lb-ft,AFR (Innovate Wideband AFR),Boost psi"))
+    }
+
+    @Test fun widebandPluginsAreOfferedForTheDynoInGasolineAfr() {
+        val wb = dev.zzubiromer.ui.PerfController.widebands()
+        val innovate = wb.first { it.id == "X_INNOVATE_AFR" }
+        assertEquals("AFR Gasoline", innovate.conversions[dev.zzubiromer.ui.PerfController.afrUnit(innovate)].units)
+        // A lambda-first device (TXS Tuner Pro) is still read in AFR.
+        val txs = wb.first { it.id == "X_TXST_PRO_AFR" }
+        assertEquals("AFR Gasoline", txs.conversions[dev.zzubiromer.ui.PerfController.afrUnit(txs)].units)
+        // Sensors that aren't mixture readings aren't offered.
+        assertTrue(wb.none { s -> s.conversions.none { it.units.startsWith("AFR") } })
+    }
+
     @Test fun oneOddReadingDoesNotEndAPull() {
         val pull = DynoPull()
         pull.feed(DynoSample(0.0, 2500.0, 70.0, 100.0))

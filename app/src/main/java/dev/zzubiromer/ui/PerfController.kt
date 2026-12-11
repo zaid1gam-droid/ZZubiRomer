@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
+import dev.zzubiromer.core.LoggerParam
 import dev.zzubiromer.logger.CarProfile
 import dev.zzubiromer.logger.DragResult
 import dev.zzubiromer.logger.DragTimer
@@ -13,6 +14,7 @@ import dev.zzubiromer.logger.DynoResult
 import dev.zzubiromer.logger.DynoSample
 import dev.zzubiromer.logger.PerfUnits
 import dev.zzubiromer.logger.Reading
+import dev.zzubiromer.logger.external.ExternalPlugins
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +111,11 @@ class PerfController(
     val sae: StateFlow<Boolean> = _sae.asStateFlow()
     fun setSae(on: Boolean) { _sae.value = on; prefs.edit().putBoolean("dynoSae", on).apply(); recompute() }
 
+    private val _afrSource = MutableStateFlow(prefs.getString("dynoAfr", "").orEmpty())
+    /** Where the dyno's A/F ratio comes from: "" for the ECU's front sensor, or a wideband plugin's sensor id. */
+    val afrSource: StateFlow<String> = _afrSource.asStateFlow()
+    fun setAfrSource(id: String) { _afrSource.value = id; prefs.edit().putString("dynoAfr", id).apply() }
+
     // ---- runs ----
     private val _live = MutableStateFlow(PerfLive())
     val live: StateFlow<PerfLive> = _live.asStateFlow()
@@ -129,14 +136,19 @@ class PerfController(
     private var pullGear: Int? = null
     /** Whether the pull is judged by the accelerator pedal (true) or the throttle plate. */
     @Volatile private var usePedal = false
+    /** The wideband plugin sensor giving the pull's A/F ratio, or null for the ECU's front sensor. */
+    @Volatile private var pullAfr: LoggerParam.External? = null
     private var t0 = 0L
 
     /** Parameter ids to read while a run is armed (none otherwise). */
     fun needs(): List<String> = when {
         timer != null -> listOf(SPEED, RPM)
-        pull != null -> listOfNotNull(RPM, SPEED, PEDAL.takeIf { usePedal }, THROTTLE, IAT, ATM, AFR, BOOST)
+        pull != null -> listOfNotNull(RPM, SPEED, PEDAL.takeIf { usePedal }, THROTTLE, IAT, ATM, AFR.takeIf { pullAfr == null }, BOOST)
         else -> emptyList()
     }
+
+    /** The wideband plugin sensor to hand to [feed] while a pull is armed, if one was chosen. */
+    fun externalNeeded(): LoggerParam.External? = if (pull != null) pullAfr else null
 
     /** [supported]: the connected ECU's parameter ids, or null if not connected. */
     fun armTimer(supported: Set<String>?) {
@@ -151,22 +163,32 @@ class PerfController(
         log("Timer armed")
     }
 
-    fun armDyno(supported: Set<String>?) {
+    /** [pluginsOn]: the ids of the plugins turned on, for a wideband chosen as the A/F source. */
+    fun armDyno(supported: Set<String>?, pluginsOn: Set<String> = emptySet()) {
         if (supported == null) { _note.value = false to "Connect first."; return }
         val missing = listOf(RPM to "Engine Speed", THROTTLE to "Throttle Opening Angle").filter { it.first !in supported }
         if (missing.isNotEmpty()) { _note.value = false to "This ECU doesn't give ${missing.joinToString { it.second }}, which the dyno needs."; return }
         val c = car
         c.problems().firstOrNull()?.let { _note.value = false to "Check the car profile: $it."; return }
+        val wideband = widebands().firstOrNull { it.id == _afrSource.value }
+        if (wideband != null && wideband.plugin !in pluginsOn) {
+            _note.value = false to "Turn on ${ExternalPlugins.plugin(wideband.plugin)?.name ?: wideband.plugin} under Plugins on the Connect tab, " +
+                "or choose the ECU's front sensor for the A/F ratio."
+            return
+        }
         cancel(quiet = true)
         pullCar = c
         pullGear = _gear.value.takeIf { it > 0 }
         usePedal = PEDAL in supported
+        pullAfr = wideband
+        pullAfrName = wideband?.name ?: DynoResult.FRONT_SENSOR
         pull = DynoPull()
         _dynoProblem.value = null
         t0 = System.nanoTime()
         _note.value = null
         _live.value = PerfLive(PerfMode.DYNO, waitingText())
-        log("Road dyno armed, judging full throttle by the " + if (usePedal) "accelerator pedal" else "throttle plate")
+        log("Road dyno armed, judging full throttle by the " + (if (usePedal) "accelerator pedal" else "throttle plate") +
+            ", A/F from the " + (wideband?.name ?: "ECU's front sensor"))
     }
 
     private fun waitingText() = "Ready. In ${pullGear?.let { "gear $it" } ?: "one gear"}, go to full throttle from about 2500 rpm and hold it to near the limiter."
@@ -209,7 +231,7 @@ class PerfController(
                 seconds, rpm, speed, if (usePedal) v(PEDAL)?.value ?: Double.NaN else plate,
                 v(IAT)?.let { PerfUnits.celsius(it.value, it.units) } ?: Double.NaN,
                 v(ATM)?.let { PerfUnits.kpa(it.value, it.units) } ?: Double.NaN,
-                v(AFR)?.let { PerfUnits.afr(it.value, it.units) } ?: Double.NaN,
+                v(pullAfr?.id ?: AFR)?.let { PerfUnits.afr(it.value, it.units) } ?: Double.NaN,
                 v(BOOST)?.let { PerfUnits.psi(it.value, it.units) } ?: Double.NaN,
                 plate,
             )
@@ -240,6 +262,8 @@ class PerfController(
 
     private var lastPull: List<DynoSample> = emptyList()
     private var lastPullStart = 0L
+    /** What the last pull's A/F ratio came from, for its sheet. */
+    private var pullAfrName = DynoResult.FRONT_SENSOR
 
     private fun finishPull(p: DynoPull) {
         if (p.samples.isNotEmpty()) {
@@ -258,7 +282,7 @@ class PerfController(
         val samples = lastPull
         if (samples.isEmpty()) return
         val c = pullCar ?: car
-        DynoCalc.compute(samples, c, pullGear, _sae.value, lastPullStart)
+        DynoCalc.compute(samples, c, pullGear, _sae.value, lastPullStart, pullAfrName)
             .onSuccess {
                 _dyno.value = it
                 _dynoProblem.value = null
@@ -349,6 +373,16 @@ class PerfController(
         const val FOLDER = "ZZubiRomer/performance"
         private const val CAR_PREFIX = "car_"
         private const val CAR_KEY = "carSelected"
+
+        /** Plugin sensors that measure the mixture (they can show gasoline AFR), for the dyno's A/F line. */
+        fun widebands(): List<LoggerParam.External> =
+            ExternalPlugins.sensors.filter { s -> s.conversions.any { it.units == GASOLINE } }
+
+        /** Which of [sensor]'s units to read it in for the dyno: gasoline AFR. */
+        fun afrUnit(sensor: LoggerParam.External): Int =
+            sensor.conversions.indexOfFirst { it.units == GASOLINE }.coerceAtLeast(0)
+
+        private const val GASOLINE = "AFR Gasoline"
     }
 }
 
@@ -369,7 +403,7 @@ object PerfCsv {
     fun dyno(r: DynoResult) = buildString {
         append("Road dyno,${r.car.name}\r\nGear,${r.gear}\r\nCorrection,${r.correctionName},${f(r.correction, 3)}\r\n")
         append("Car,${r.car.encode().replace(';', ' ')}\r\n\r\n")
-        append("RPM,kW,hp,Nm,lb-ft,AFR,Boost psi\r\n")
+        append("RPM,kW,hp,Nm,lb-ft,AFR (${r.afrSource.replace(",", " ")}),Boost psi\r\n")
         r.rpm.indices.forEach { i ->
             append("${f(r.rpm[i], 0)},${f(r.kw[i], 1)},${f(DynoCalc.hp(r.kw[i]), 1)},${f(r.nm[i], 1)},${f(DynoCalc.lbft(r.nm[i]), 1)},${f(r.afr[i], 2)},${f(r.boostPsi[i], 2)}\r\n")
         }

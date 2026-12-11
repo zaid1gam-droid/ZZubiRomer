@@ -70,6 +70,8 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     val gear by perf.gear.collectAsStateWithLifecycle()
     val metric by perf.metric.collectAsStateWithLifecycle()
     val sae by perf.sae.collectAsStateWithLifecycle()
+    val afrSource by perf.afrSource.collectAsStateWithLifecycle()
+    val pluginsOn by vm.external.enabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Open: the picker starts in the performance folder, and the file picked opens in its own app.
     val openSaved = rememberLauncherForActivityResult(PickPerformance()) { uri -> uri?.let { viewFile(context, it) } }
@@ -163,7 +165,7 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
         }
 
         SectionCard("Road dyno", action = {
-            Button(enabled = online && live.mode == PerfMode.NONE, onClick = { perf.armDyno(supported) }) { Text("Arm") }
+            Button(enabled = online && live.mode == PerfMode.NONE, onClick = { perf.armDyno(supported, pluginsOn) }) { Text("Arm") }
         }) {
             Text(
                 "Arm, pick a gear (3rd or 4th is best), slow to about 2500 rpm, then hold full throttle to near the " +
@@ -175,6 +177,22 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(gear == 0, onClick = { perf.setGear(0) }, label = { Text("Auto") })
                 car.gears.indices.forEach { i -> FilterChip(gear == i + 1, onClick = { perf.setGear(i + 1) }, label = { Text("${i + 1}") }) }
+            }
+            // Wideband plugins turned on (and the one chosen, even if it's since been turned off).
+            val widebands = PerfController.widebands().filter { it.plugin in pluginsOn || it.id == afrSource }
+            if (widebands.isNotEmpty()) {
+                Text("A/F ratio from", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(widebands.none { it.id == afrSource }, onClick = { perf.setAfrSource("") }, label = { Text("ECU front sensor") })
+                    widebands.forEach { w -> FilterChip(afrSource == w.id, onClick = { perf.setAfrSource(w.id) }, label = { Text(w.name) }) }
+                }
+                Text(
+                    "The ECU's front sensor can't read richer than about 11.1, so under boost a wideband shows the real mixture.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                widebands.firstOrNull { it.id == afrSource && it.plugin !in pluginsOn }?.let {
+                    Text("Its plugin is turned off: turn it on under Plugins on the Connect tab.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("kW and Nm (off: hp and lb-ft)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

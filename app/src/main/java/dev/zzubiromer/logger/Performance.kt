@@ -313,7 +313,13 @@ data class DynoResult(
     val atmKpa: Double,
     val startedAtMillis: Long,
     val samples: List<DynoSample>,
+    /** Where [afr] came from, as named on the sheet: the ECU's front sensor or a wideband plugin. */
+    val afrSource: String = FRONT_SENSOR,
 ) {
+    companion object {
+        const val FRONT_SENSOR = "front sensor"
+    }
+
     val peakKw get() = kw.maxOrNull() ?: 0.0
     val peakKwRpm get() = rpm.getOrNull(kw.indexOf(peakKw)) ?: 0.0
     val peakNm get() = nm.maxOrNull() ?: 0.0
@@ -338,7 +344,10 @@ object DynoCalc {
      * the rpm signal; power is what it takes to accelerate the car (and its spinning parts) plus air
      * and rolling resistance at that speed.
      */
-    fun compute(whole: List<DynoSample>, car: CarProfile, gearChoice: Int?, sae: Boolean, startedAt: Long = System.currentTimeMillis()): Result<DynoResult> = runCatching {
+    fun compute(
+        whole: List<DynoSample>, car: CarProfile, gearChoice: Int?, sae: Boolean,
+        startedAt: Long = System.currentTimeMillis(), afrSource: String = DynoResult.FRONT_SENSOR,
+    ): Result<DynoResult> = runCatching {
         // Time held against the rev limiter adds nothing and would make the curves droop: end where
         // the revs first reach the top.
         val top = whole.maxOfOrNull { it.rpm } ?: 0.0
@@ -386,7 +395,7 @@ object DynoCalc {
         }
         DynoResult(
             car, gear, bins.map { it.first }, kw, nm, perBin { it.afr }, perBin { it.boostPsi }, rho, cf,
-            if (sae) "SAE J1349" else "Uncorrected", iat, atm, startedAt, whole,
+            if (sae) "SAE J1349" else "Uncorrected", iat, atm, startedAt, whole, afrSource,
         )
     }
 

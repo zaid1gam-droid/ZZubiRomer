@@ -1,12 +1,12 @@
 # Project notes
 
-_Last updated: 2026-12-10 (renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-11 (0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 150 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.50.apk`: the logger,
+and CAN. All 152 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.51.apk` (versionCode 51): the logger,
 the ROM editor and ECU flashing (compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -25,12 +25,12 @@ version numbers.
 | Saving trouble codes and learning values | **Works in the car** (DTC .csv, LTV .png and LTV .csv; the last two match the screen, 2026-11-30 18:52) |
 | Log saved when the car is switched off, or continued (option) | **Works in the car** including the ECU silent for about 90 s; a failing cable: emulator only |
 | Default definitions loaded on a clean install | **Confirmed by the user** |
-| Chip-and-helmet app icon (0.50) | Checked on the emulator; **not yet seen on the phone** |
+| Chip-and-helmet app icon (0.50) | **On the phone** (user's screenshots, 2026-12-11) |
 | Live graphs; night mode brightness; setting a redline by long-press | **Work in the car** (confirmed by the user) |
 | Lowest/highest values; tiles; collapsible sections | **Work in the car** (confirmed by the user) |
 | Look: ZZubiRomer banner logo (0.50; was the RomRaider LOGGER logo), 4 skins | **Confirmed by the user** |
 | Dials, all with needles | **Work in the car** (video, all 171 parameters) |
-| Performance tab (V1.3): 0-100 / 0-60 / quarter-mile timer with time slip, road dyno with dyno sheet, car profiles, save and share | Checked on the emulator with simulated runs. **First car test (2026-12-03): dyno pulls ended after under 1000 rpm** (fixed in V1.3.1, below); timer not yet tried |
+| Performance tab (V1.3): 0-100 / 0-60 / quarter-mile timer with time slip, road dyno with dyno sheet, car profiles, save and share | **Works in the car** (0.50, 2026-12-11): a 3rd-gear dyno pull 3350-5650 rpm (268.9 whp, 262.6 lb-ft, uncorrected) and a timer run (0-100 km/h 6.81 s, ended before the 1/4 mile), both saved. The dyno's A/F line is the ECU's front sensor, which sits at its rich limit (11.14) under boost: see "Performance tab" |
 | Knock warning flashing (off unless set, V1.2) | Checked on the emulator; **not yet seen in the car** |
 | V1.2: arranging gauges (offline, kept on connecting), profiles save and load | **Work** (confirmed by the user, 2026-12-01) |
 | V1.2: sharing, highlighted alarms, red Log lines, new dials | **Work in the car** (confirmed by the user, 2026-12-01) |
@@ -106,7 +106,7 @@ version numbers.
 
 ## User manual
 
-`MANUAL.md`, with screenshots in `docs/images` (emulator, simulated data). Update it whenever a
+`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), except `alarm.png` (emulator, old RomRaider banner; still to retake). The trace picture is cropped to hide a volume pop-up. Update it whenever a
 screen or its wording changes.
 
 ## Building
@@ -146,7 +146,9 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.50.apk        latest installable build
+dist/ZZubiRomerV0.51.apk        latest installable build (0.51, 2026-12-11)
+dist/ZZubiRomerV0.50.apk        0.50; this copy was rebuilt with the wideband change before the
+                                version went up: the APK on the GitHub 0.50 release is the real 0.50
 ```
 
 ## How the RomRaider code maps to this port
@@ -458,6 +460,18 @@ of reading (`logger/Reports.kt`, `ui/SaveReport.kt`):
 Added in V1.3 (user's request, 2026-12-02). Everything comes from the ECU's own readings: P9 vehicle
 speed, P8 rpm, P13 throttle, P11 intake temperature, P24 air pressure, P58 A/F and P25 boost (all CAN).
 While a run is armed and not recording, only those are polled, for the highest rate (86/s on the emulator).
+- **A/F on the dyno sheet is P58, the ECU's front A/F sensor.** In the car (2026-12-11) it read
+  exactly 11.14 from about 3900 rpm to the end of the pull: the sensor's rich limit, not the real
+  mixture. The same drive had an Innovate wideband connected (External sensors).
+- **A/F ratio from (0.51, 2026-12-11, user's request):** a choice on the Road dyno card, shown when a
+  wideband plugin is turned on: **ECU front sensor** (P58) or any plugin sensor that reads gasoline AFR
+  (`PerfController.widebands()`). Saved as `dynoAfr` (sensor id, empty for the ECU). While a pull is
+  armed with a wideband, P58 isn't polled and the engine adds the plugin's latest reading, in gasoline
+  AFR (`afrUnit`), to what `feed` gets; it needn't be ticked on Parameters. Arm refuses if its plugin
+  is off. `DynoResult.afrSource` names the source: the sheet's panel reads "A/F ratio (<name>)" and
+  the CSV header "AFR (<name>)". Checked on the emulator (choice shown and saved) and in unit tests;
+  **not yet tried on a pull in the car**.
+- The Innovate decoder caps AFR at 20.33 (`MAX_AFR`), so 20.33 in a log means "at least that lean".
 
 - **Timer (`DragTimer`):** waits for 0 km/h, starts as the car moves, back-projecting the launch.
   Distance is the trapezoid sum of speed. Strip marks (60', 330', 1/8, 1000', 1/4) use a 1 ft rollout;
@@ -681,16 +695,16 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
 - Profiles: header `ZZubiRomer profile 1`, extension `.zzprofile`. RR Logger profiles
   (`RRLogger profile 1`, `.rrprofile`) still open with **Browse**; `ProfileTest` covers it.
 - Artwork: see "Look". The default skin is labelled "Default" instead of "Default (RomRaider)".
-- **Still showing the old logo:** the manual's screenshots in `docs/images` were taken before the
-  rename and show the RomRaider LOGGER banner. Retake them before the repository is made public.
+- **Manual screenshots:** retaken from the phone on 2026-12-11, apart from `alarm.png`, which still
+  shows the RomRaider LOGGER banner.
 
 ## Licence and sharing
 
 - **GitHub:** RR Logger was a private repository (started 2026-11-29). ZZubiRomer starts a new
   repository with fresh history (no old commits, so no old author email or RomRaider artwork in it),
   created and published by the user with GitHub Desktop. `.gitignore` leaves out the APK (`dist/`),
-  signing keys, car logs and `local.properties`. Before making it public: retake the manual's
-  screenshots (they show the old logo) and check the Subaru skins carry no Subaru badge artwork.
+  signing keys, car logs and `local.properties`. Published by the user on 2026-12-11. Still to do: retake
+  `alarm.png` (old logo) and check the Subaru skins carry no Subaru badge artwork.
 
 - GPL v3 since 2026-12-09 (user's decision), before that GPL v2. The port is derived from RomRaider
   and bundles its definition files; RomRaider is "GPL v2 or any later version", which allows taking

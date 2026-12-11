@@ -958,7 +958,11 @@ class LoggerEngine(private val app: Application) {
                             null -> Unit
                         }
                     }
-                    if (perfParams.isNotEmpty()) perf.feed(all)
+                    if (perfParams.isNotEmpty()) {
+                        // A wideband plugin chosen for the dyno's A/F ratio, read in gasoline AFR.
+                        val wb = perf.externalNeeded()
+                        perf.feed(if (wb == null) all else all + external.readings(listOf(wb)) { PerfController.afrUnit(wb) })
+                    }
                     track(params + outside, values)
                     _readings.value = values
                     synchronized(writerLock) {
