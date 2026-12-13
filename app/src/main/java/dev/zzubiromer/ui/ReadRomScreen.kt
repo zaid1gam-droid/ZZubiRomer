@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zzubiromer.flash.FlashMode
 import dev.zzubiromer.flash.FlashOutcome
 import dev.zzubiromer.flash.Flasher
 
@@ -84,12 +85,12 @@ fun ReadRomScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Mo
             )
             Text(
                 "• Ignition ON, engine OFF. Lights, fan and radio off.\n" +
-                    "• A battery charger or support unit is best (not a jump pack). Nothing starts below ${Flasher.MIN_START_VOLTS} V.\n" +
-                    "• The cable firmly in. Keep this page open until it's finished. It takes a few minutes.\n" +
-                    "• Don't start the engine until it's finished and says the ECU was restarted.",
+                    "• A battery charger or support unit is best (not a jump pack). It doesn't start below ${Flasher.MIN_READ_VOLTS} V.\n" +
+                    "• The cable firmly in. Keep this page open and don't lock the phone until it's finished. It takes a few minutes.\n" +
+                    "• When it's finished, switch the ignition OFF for 10 seconds before starting the engine.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
             )
-            if (loggerBusy) Text("The logger is connected: disconnect it first (Connect tab). Reading needs the cable to itself.",
+            if (loggerBusy) Text("The logger is connected: disconnect it first (Connect page). Reading needs the cable to itself.",
                 color = Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             if (unfinishedWrite) Text(
                 "LEAVE THE IGNITION ON. A write of ${interrupted?.romName} didn't finish: open that ROM and finish it under Flash… before reading.",
@@ -122,7 +123,8 @@ fun ReadRomScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Mo
             }
         }
 
-        FlashProgress(fc, reading = true)
+        FlashResult(fc, FlashMode.READ)
+        FlashLog(fc, reading = true)
     }
 
     if (confirming && unlisted != null) {

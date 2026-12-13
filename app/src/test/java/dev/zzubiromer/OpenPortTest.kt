@@ -96,6 +96,22 @@ class OpenPortLinkTest {
     private val kModule = ModuleDef("ecu", "", byteArrayOf(0x10), byteArrayOf(0xF0.toByte()))
     private val canModule = ModuleDef("ecu", "", Hex.parseBytes("0x000007E8"), Hex.parseBytes("0x000007E0"))
 
+    /** A failed open must let go of the USB connection, or its reader takes the next try's answers. */
+    @Test fun flashLinkClosesTheCableAfterAFailedOpen() {
+        for (silentTo in listOf("ati", "ato6", "atf6")) {
+            val good = FakeOpenPort { _, m -> m }
+            var closed = 0
+            val io = object : BulkIo by good {
+                override fun write(data: ByteArray, timeoutMs: Int): Int =
+                    if (String(data, Charsets.ISO_8859_1).contains(silentTo)) data.size else good.write(data, timeoutMs)
+                override fun close() { closed++; good.close() }
+            }
+            val link = dev.zzubiromer.flash.OpenPortFlashLink(OpenPort2(io))
+            assertTrue(silentTo, runCatching { link.open() }.isFailure)
+            link.close()
+            assertEquals(silentTo, 1, closed)
+        }
+    }
     @Test fun kLineExchange() {
         val fake = FakeOpenPort { _, _ ->
             val r = byteArrayOf(0x80.toByte(), 0xF0.toByte(), 0x10, 0x03, 0xE8.toByte(), 0x2E, 0xE0.toByte(), 0)

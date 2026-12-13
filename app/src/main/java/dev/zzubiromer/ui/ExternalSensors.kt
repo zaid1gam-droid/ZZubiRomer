@@ -194,7 +194,7 @@ class ExternalSensors(
             val units = conv?.units.orEmpty()
             val v = latest[p.id]?.takeIf { now - it.second < STALE_MS }?.first
             p.id to when {
-                p.plugin !in on -> Reading(Double.NaN, "—", units, conv, "Turn on ${ExternalPlugins.plugin(p.plugin)?.name} under Plugins on the Connect tab")
+                p.plugin !in on -> Reading(Double.NaN, "—", units, conv, "Turn on ${ExternalPlugins.plugin(p.plugin)?.name} under Plugins on the Connect page")
                 v == null || conv == null -> Reading(Double.NaN, "—", units, conv)
                 else -> conv.evaluate(v).let { Reading(it, conv.format(it), units, conv) }
             }

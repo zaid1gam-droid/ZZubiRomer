@@ -32,13 +32,16 @@ class OpenPortFlashLink(private val op: OpenPort2) : FlashLink {
 
     /** Opens the cable and the ISO15765 channel. */
     fun open() {
-        op.openDevice()
+        // Set first: after a failed open, close() must still let go of the USB connection. Left open, its
+        // reader thread could take the answers meant for the next try (seen in the car, 2026-12-13).
         deviceOpen = true
+        op.openDevice()
         openIso()
     }
 
     private fun openIso() {
-        can = OpenPort2CanLink(op, ECU).also { it.open() }
+        can = OpenPort2CanLink(op, ECU)
+        can!!.open() // kept in can even if this fails, so close() counts it out
     }
 
     override fun request(payload: ByteArray, timeoutMs: Long): ByteArray {

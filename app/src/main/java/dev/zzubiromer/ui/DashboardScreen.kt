@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -126,9 +127,10 @@ private fun dayColors() = GaugeColors(
     cardBorder = Color.Transparent,
 )
 
+/** [menu]: the app's menu, shown in the top row when the phone is sideways. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
+fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Composable () -> Unit = {}) {
     val conn by vm.conn.collectAsStateWithLifecycle()
     val protocol by vm.protocol.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -146,6 +148,7 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     val warnings by vm.warnings.collectAsStateWithLifecycle()
     val alarms by vm.alarms.collectAsStateWithLifecycle()
     val graph by vm.graph.collectAsStateWithLifecycle()
+    val bigGauges by vm.bigGauges.collectAsStateWithLifecycle()
 
     // Keep the screen on while the dashboard is showing (e.g. in the car).
     val view = LocalView.current
@@ -252,6 +255,7 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
                 reset(Modifier)
                 share()
                 record()
+                menu()
             }
         } else {
             Row(
@@ -286,7 +290,7 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
             )
         }
         if (shown.isEmpty()) {
-            Text("No parameters selected. Tick some on the Parameters tab.", modifier = Modifier.padding(24.dp), color = colors.text)
+            Text("No parameters selected. Tick some under ⋮, Parameters.", modifier = Modifier.padding(24.dp), color = colors.text)
             return@Column
         }
 
@@ -297,20 +301,30 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
 
         val cells = when {
             // Sideways, narrow enough for a whole gauge to fit the height.
-            compact -> GridCells.Adaptive(minSize = if (dials) COMPACT_DIAL else 150.dp)
+            // Two bigger gauges fill the width, so the others go by halves of it.
+            compact && shown.size > 1 && shown.any { it.id in bigGauges } -> HalvedCells(if (dials) 124.dp else 150.dp)
+            compact -> WideCells(if (dials) COMPACT_DIAL else 150.dp)
             shown.size == 1 -> GridCells.Fixed(1)
             dials -> GridCells.Adaptive(minSize = GAUGE_MIN)
             else -> GridCells.Adaptive(minSize = 160.dp)
         }
+        // A gauge is only made bigger where there's room for two side by side.
+        val two = shown.size > 1 && (compact || LocalConfiguration.current.screenWidthDp.dp - 12.dp >= (if (dials) GAUGE_MIN else 160.dp) * 2)
+        val isBig: (LoggerParam) -> Boolean = { two && it.id in bigGauges }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
         GaugeGrid(
             shown, cells,
             onTap = { if (it !is LoggerParam.Switch) vm.cycleUnits(it) },
-            onEdit = { if (it !is LoggerParam.Switch) editing = it to false },
+            onEdit = { editing = it to false },
             onMove = vm::moveGauge,
             onDrop = vm::gaugesMoved,
+            big = isBig,
+            halves = compact,
             modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
         ) { p ->
             resets // read, so Reset redraws
+            val big = isBig(p)
             val r = readings[p.id]
             // The reading's own units, which lag a moment behind a change of units.
             val conv = r?.conversion ?: p.conversions.getOrNull(units[p.id] ?: 0)
@@ -330,35 +344,39 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
             val latched = p !is LoggerParam.Switch && vm.telemetry.latched(key)
             val zone = if (on) alarm!!.threshold to alarm.above else line?.let { it to true }
             val footer: @Composable () -> Unit = {
-                GaugeFooter(vm.telemetry.range(key), conv, alarm, line, latched, colors, night, onEdit = { editing = p to (alarm == null) }) {
+                GaugeFooter(vm.telemetry.range(key), conv, alarm, line, latched, colors, night, oneRow = big && dials, onEdit = { editing = p to (alarm == null) }) {
                     if (alarm == null) editing = p to true else vm.setAlarm(key, alarm.copy(enabled = it))
                 }
             }
             if (p is LoggerParam.Switch) {
                 // On/off switches are a green or red light in both views.
-                SwitchLight(p, r, colors, night, square = dials)
+                SwitchLight(p, r, colors, night, square = dials, big = big)
             } else if (dials) {
                 DialGauge(
                     p, r, conv,
                     scales[key] ?: GaugeRange.of(p.name, r?.units ?: conv?.units.orEmpty(), conv?.gaugeMin, conv?.gaugeMax, vm.telemetry.range(key)),
-                    zone, over, latched, dialColors, night, footer,
+                    zone, over, latched, dialColors, night, room.takeIf { big }, footer,
                 )
             } else {
-                TileGauge(p, r, conv, scales[key] ?: definedScale(conv), over, latched, colors, footer)
+                TileGauge(p, r, conv, scales[key] ?: definedScale(conv), over, latched, colors, big, footer)
             }
+        }
         }
     }
 
     editing?.let { (p, forAlarm) ->
         val conv = p.conversions.getOrNull(units[p.id] ?: 0)
-        if (conv == null || p is LoggerParam.Switch) {
+        if (p is LoggerParam.Switch) {
+            SizeDialog(p, p.id in bigGauges, onSize = { vm.setBigGauge(p.id, it) }, onDismiss = { editing = null })
+        } else if (conv == null) {
             editing = null
         } else {
             val key = Redline.key(p.id, conv.units)
             AlarmDialog(
                 p, conv, scales[key],
                 GaugeRange.of(p.name, conv.units, conv.gaugeMin, conv.gaugeMax, vm.telemetry.range(key)),
-                alarms[key], redlines[key], vm.warningOn(key), forAlarm,
+                alarms[key], redlines[key], vm.warningOn(key), forAlarm, p.id in bigGauges,
+                onSize = { vm.setBigGauge(p.id, it) },
                 onScale = { vm.setScale(key, it) },
                 onWarning = { vm.setWarning(key, it) },
                 onAlarm = { vm.setAlarm(key, it) },
@@ -373,6 +391,28 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
 @Composable
 internal fun isCompact(): Boolean = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
 
+/**
+ * Columns at least [min] wide, with [SPARE] of the width shared between them rather than making
+ * room for one more: bigger gauges, not more of them.
+ */
+private data class WideCells(val min: Dp) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val n = ((availableSize - SPARE.roundToPx() + spacing) / (min.roundToPx() + spacing)).coerceAtLeast(1)
+        val room = availableSize - spacing * (n - 1)
+        return List(n) { room / n + if (it < room % n) 1 else 0 }
+    }
+}
+
+/** An even number of columns (2, 4 or 6), so that a bigger gauge can have exactly half the width. */
+private data class HalvedCells(val min: Dp) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val n = ((availableSize + spacing) / (min.roundToPx() + spacing) / 2 * 2).coerceIn(2, 6)
+        val room = availableSize - spacing * (n - 1)
+        return List(n) { room / n + if (it < room % n) 1 else 0 }
+    }
+}
+
+private val SPARE = 88.dp
 private val COMPACT_DIAL = 136.dp
 
 private const val NIGHT_BRIGHTNESS = 0.08f
@@ -448,6 +488,8 @@ private fun DialGauge(
     latched: Boolean,
     c: GaugeColors,
     night: Boolean,
+    /** For a gauge with the space of two: the height there is to show it in. */
+    bigIn: Dp?,
     footer: @Composable () -> Unit,
 ) {
     val (min, max) = range
@@ -460,8 +502,8 @@ private fun DialGauge(
     val valueColor = if (over) c.warn.copy(alpha = alpha) else if (r?.error != null) c.warn else c.text
 
     val compact = isCompact()
-    Column(Modifier.gaugeCard(over, latched, alpha, c, 20)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).padding(if (compact) 3.dp else 6.dp)) {
+    val dial: @Composable (Modifier) -> Unit = { m ->
+        BoxWithConstraints(m.aspectRatio(1f).padding(if (compact) 3.dp else 6.dp)) {
             val radius = maxWidth / 2
             DialFace(
                 if (value.isNaN()) null else Redline.fraction(value, min, max),
@@ -491,6 +533,31 @@ private fun DialGauge(
                 )
             }
         }
+    }
+    if (bigIn != null) {
+        BoxWithConstraints(Modifier.gaugeCard(over, latched, alpha, c, 20)) {
+            // As wide as the card, unless the name and footer would then be off the screen.
+            val under = if (compact) 68.dp else 92.dp
+            val size = minOf(maxWidth, maxOf(bigIn - under, maxWidth / 2))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                dial(Modifier.width(size))
+                Text(
+                    p.name,
+                    color = c.text,
+                    fontSize = fixed(if (compact) 13.dp else 17.dp),
+                    lineHeight = fixed(if (compact) 16.dp else 21.dp),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                Box(Modifier.padding(horizontal = if (compact) 8.dp else 12.dp)) { footer() }
+            }
+        }
+        return
+    }
+    Column(Modifier.gaugeCard(over, latched, alpha, c, 20)) {
+        dial(Modifier.fillMaxWidth())
         Text(
             p.name,
             color = c.text,
@@ -524,21 +591,24 @@ private fun GaugeFooter(
     latched: Boolean,
     c: GaugeColors,
     night: Boolean,
+    /** Under a big dial there's the width for it all in one row. */
+    oneRow: Boolean,
     onEdit: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
     val fmt: (Double?) -> String = { v -> if (v == null) "—" else conv?.format(v) ?: fmtLimit(v) }
     val compact = isCompact()
-    Row(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 4.dp)) {
+    if (!oneRow) Row(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 4.dp)) {
         for ((label, v) in listOf("MIN" to range?.min, "MAX" to range?.max)) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(label, color = c.subText, fontSize = 10.sp, lineHeight = 11.sp)
-                Text(fmt(v), color = c.text, fontSize = if (compact) 13.sp else 15.sp, lineHeight = if (compact) 14.sp else 17.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                // A long number is smaller rather than cut short, which would read as another number.
+                Text(fmt(v), color = c.text, softWrap = false, fontSize = if (compact) (if (fmt(v).length > 6) 10.5.sp else 13.sp) else 15.sp, lineHeight = if (compact) 14.sp else 17.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val on = alarm?.enabled == true
+    val on = alarm?.enabled == true
+    val switch = @Composable {
         Switch(
             checked = on,
             onCheckedChange = onToggle,
@@ -548,6 +618,8 @@ private fun GaugeFooter(
                 uncheckedThumbColor = NIGHT.subText, uncheckedTrackColor = Color.Black, uncheckedBorderColor = NIGHT.subText,
             ) else SwitchDefaults.colors(),
         )
+    }
+    val text: @Composable (Modifier) -> Unit = { m ->
         Text(
             if (!on && redline != null) "Redline ${fmt(redline)}" else if (alarm == null) "Set alarm" else (if (latched) "! " else "") + "${if (on) (if (compact) "" else "Alarm ") else "Off: "}${if (alarm.above) ">" else "<"} ${fmt(alarm.threshold)}",
             color = if (latched) c.warn else if (on) c.text else c.subText,
@@ -555,8 +627,19 @@ private fun GaugeFooter(
             fontSize = if (compact) 11.sp else 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).clickable(onClick = onEdit).padding(vertical = if (compact) 8.dp else 14.dp),
+            modifier = m.clickable(onClick = onEdit).padding(vertical = if (compact) 8.dp else 14.dp),
         )
+    }
+    Row(Modifier.fillMaxWidth(), if (oneRow) Arrangement.Center else Arrangement.Start, Alignment.CenterVertically) {
+        if (oneRow) for ((label, v) in listOf("MIN" to range?.min, "MAX" to range?.max)) {
+            Text(label, color = c.subText, fontSize = 10.sp, maxLines = 1, softWrap = false)
+            Text(
+                fmt(v), color = c.text, fontSize = if (compact) 13.sp else 16.sp, fontFamily = FontFamily.Monospace,
+                maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp, end = if (compact) 10.dp else 12.dp),
+            )
+        }
+        switch()
+        text(Modifier.weight(1f, fill = !oneRow))
     }
 }
 
@@ -580,7 +663,7 @@ private fun plain(v: Double) = if (v == Math.rint(v) && kotlin.math.abs(v) < 1e7
 
 /** Green circle = on, red = off, grey = no reading. The word is there too, so it isn't colour alone. */
 @Composable
-private fun SwitchLight(p: LoggerParam, r: Reading?, c: GaugeColors, night: Boolean, square: Boolean) {
+private fun SwitchLight(p: LoggerParam, r: Reading?, c: GaugeColors, night: Boolean, square: Boolean, big: Boolean) {
     val state = r?.takeIf { it.error == null && !it.value.isNaN() }?.let { it.value > 0 }
     val light = when (state) {
         true -> if (night) Color(0xFF1B7A35) else Color(0xFF22C04B)
@@ -589,7 +672,7 @@ private fun SwitchLight(p: LoggerParam, r: Reading?, c: GaugeColors, night: Bool
     }
     val word = when (state) { true -> "ON"; false -> "OFF"; null -> r?.text ?: "—" }
     val box = Modifier.padding(5.dp).fillMaxWidth()
-        .then(if (square) Modifier.aspectRatio(1f) else Modifier)
+        .then(if (square) Modifier.aspectRatio(if (big) 2f else 1f) else Modifier)
         .background(c.card, RoundedCornerShape(if (square) 20.dp else 16.dp))
         .border(1.dp, c.cardBorder, RoundedCornerShape(if (square) 20.dp else 16.dp))
         .padding(12.dp)
@@ -600,7 +683,7 @@ private fun SwitchLight(p: LoggerParam, r: Reading?, c: GaugeColors, night: Bool
     }
     if (square) {
         Column(box, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-            circle(84)
+            circle(if (big && !isCompact()) 104 else 84)
             Text(word, color = c.text, fontWeight = FontWeight.Bold)
             Text(
                 p.name, color = c.text, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
@@ -612,9 +695,9 @@ private fun SwitchLight(p: LoggerParam, r: Reading?, c: GaugeColors, night: Bool
             Text(p.name, style = MaterialTheme.typography.labelMedium, color = c.subText, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                circle(36)
+                circle(if (big) 72 else 36)
                 Spacer(Modifier.width(10.dp))
-                Text(word, color = c.text, fontWeight = FontWeight.Bold)
+                Text(word, color = c.text, fontWeight = FontWeight.Bold, fontSize = if (big) 32.sp else 16.sp)
             }
         }
     }
@@ -631,6 +714,8 @@ private fun TileGauge(
     over: Boolean,
     latched: Boolean,
     c: GaugeColors,
+    /** Twice the size, across the space of two. */
+    big: Boolean,
     footer: @Composable () -> Unit,
 ) {
     val alpha = pulse(over)
@@ -642,7 +727,10 @@ private fun TileGauge(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 r?.text ?: "—",
-                fontSize = 30.sp,
+                fontSize = if (!big) 30.sp else if ((r?.text ?: "").length <= 6) 60.sp else 44.sp,
+                lineHeight = if (big) 64.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                maxLines = 1,
+                softWrap = false,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 color = if (over) c.warn else if (r?.error != null) c.warn else c.text,
@@ -680,6 +768,8 @@ private fun AlarmDialog(
     warnNow: Boolean,
     /** Opened to set an alarm, so it starts switched on. */
     forAlarm: Boolean,
+    big: Boolean,
+    onSize: (Boolean) -> Unit,
     onScale: (Pair<Double, Double>?) -> Unit,
     onWarning: (Boolean) -> Unit,
     onAlarm: (Alarm) -> Unit,
@@ -687,6 +777,7 @@ private fun AlarmDialog(
     onDismiss: () -> Unit,
 ) {
     val knock = p.name.contains("knock", ignoreCase = true)
+    var bigger by remember { mutableStateOf(big) }
     var enabled by remember { mutableStateOf(alarm?.enabled ?: forAlarm) }
     var above by remember { mutableStateOf(alarm?.above ?: !knock) }
     var sound by remember { mutableStateOf(alarm?.sound ?: true) }
@@ -715,6 +806,8 @@ private fun AlarmDialog(
         title = { Text(p.name, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                DialogSwitch(BIGGER, bigger) { bigger = it }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 DialogSwitch("Alarm", enabled) { enabled = it }
                 if (enabled) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -782,6 +875,7 @@ private fun AlarmDialog(
                     val t = threshold ?: alarm?.threshold
                     val new = t?.let { Alarm(enabled, above, it, sound) }
                     if (new != null && new != alarm) onAlarm(new)
+                    if (bigger != big) onSize(bigger)
                     if (newScale != scale) onScale(newScale)
                     if (redTouched) onRedline(red)
                     if (!enabled && (warn != warnNow || redTouched || new != null)) onWarning(warn)
@@ -789,6 +883,22 @@ private fun AlarmDialog(
                 },
             ) { Text("Save") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private const val BIGGER = "Increase gauge size"
+
+/** A switch's only setting: how big it is. */
+@Composable
+private fun SizeDialog(p: LoggerParam, big: Boolean, onSize: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    var bigger by remember { mutableStateOf(big) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f),
+        title = { Text(p.name, style = MaterialTheme.typography.titleLarge) },
+        text = { DialogSwitch(BIGGER, bigger) { bigger = it } },
+        confirmButton = { TextButton(onClick = { if (bigger != big) onSize(bigger); onDismiss() }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -198,6 +198,35 @@ class FlasherTest {
         assertNull(Flasher.ecuType(id("NOSUCHID")))
     }
 
+    // ---- the restart -------------------------------------------------------------------
+
+    @Test fun restartIsConfirmedByTheEcuItselfWhenTheKernelsReplyIsLost() {
+        val car = rom()
+        val lost = setUp(car).also { it.ecu.resetReplyLost = true }
+        val ok = lost.flasher.run(FlashRom("same.bin", car, null), FlashMode.COMPARE).done()
+        assertTrue(ok.summary, ok.summary.contains("The ECU was restarted."))
+        val stuck = setUp(car).also { it.ecu.resetFails = true }
+        val no = stuck.flasher.run(FlashRom("same.bin", car, null), FlashMode.COMPARE).done()
+        assertTrue(no.summary, no.summary.contains("didn't confirm the restart"))
+    }
+
+    /** 12.5 V to write, 12.2 V for what changes nothing; and the message doesn't round up to the limit. */
+    @Test fun onlyAWriteNeedsTheFullBatteryLimit() {
+        val car = rom()
+        val rom = FlashRom("new.bin", edited(car, 11), null)
+        for (v in listOf(12.48, 12.18)) {
+            fun at() = setUp(car).also { it.ecu.defaultVolts = v }
+            val outs = listOf(
+                at().flasher.run(rom, FlashMode.COMPARE), at().flasher.run(rom, FlashMode.TEST_WRITE), at().flasher.read(ecuType = knowsSti),
+            )
+            for (o in outs) if (v > 12.2) o.done() else assertTrue(o.failed().message, o.failed().message.contains("12.18 V") && o.failed().message.contains("12.20 V"))
+            val w = at()
+            val out = w.flasher.run(rom, FlashMode.WRITE, realWriteUnlocked = true).failed()
+            assertTrue(out.message, out.message.contains("at least 12.50 V"))
+            assertEquals(0, w.ecu.requests)
+        }
+    }
+
     // ---- phase 1: compare --------------------------------------------------------------
 
     @Test fun compareShowsWhichBlocksDifferAndResets() {
@@ -243,9 +272,9 @@ class FlasherTest {
 
     @Test fun lowBatteryIsRefusedBeforeAnythingIsSent() {
         val r = setUp(rom())
-        r.ecu.defaultVolts = 12.3
+        r.ecu.defaultVolts = 12.1
         val out = r.flasher.run(FlashRom("x.bin", rom(), null), FlashMode.COMPARE).failed()
-        assertTrue(out.message, out.message.contains("12.3 V"))
+        assertTrue(out.message, out.message.contains("12.10 V"))
         assertEquals(0, r.ecu.requests)
     }
 
@@ -497,7 +526,7 @@ class FlasherTest {
         val r = setUp(car)
         r.ecu.volts.addAll(listOf(12.9, 12.8, 11.7))
         val out = r.flasher.run(FlashRom("x.bin", file, null), FlashMode.WRITE, realWriteUnlocked = true).failed()
-        assertTrue(out.message, out.message.contains("11.7 V"))
+        assertTrue(out.message, out.message.contains("11.70 V"))
         assertEquals(listOf(9), r.ecu.erases)
         assertFalse(r.resetSent())
         assertTrue(out.guidance.startsWith("LEAVE THE IGNITION ON"))

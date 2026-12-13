@@ -21,28 +21,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
@@ -54,8 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -73,8 +63,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import dev.zzubiromer.R
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,39 +103,63 @@ private enum class Tab(val title: String, val icon: ImageVector) {
     PERF("Performance", AppIcons.Helmet),
 }
 
-/** ⋮ menu in the title bar for choosing the colour skin. */
+/** The ⋮ menu: the app's pages and, behind Skins, the colour skins. */
 @Composable
-private fun SkinMenu(vm: LoggerEngine) {
+private fun AppMenu(vm: LoggerEngine, tab: Int, onTab: (Int) -> Unit, night: Boolean) {
     var open by remember { mutableStateOf(false) }
+    var skins by remember { mutableStateOf(false) }
     val current by vm.skin.collectAsStateWithLifecycle()
+    val ink = if (night) Color(0xFFD9822B) else MaterialTheme.colorScheme.onSurface
+    val colors = MenuDefaults.itemColors(textColor = ink, leadingIconColor = ink, trailingIconColor = ink)
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Skin") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(
-                "Skin",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            Skin.entries.forEach { s ->
+        IconButton(onClick = { skins = false; open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Menu", tint = if (night) Color(0xFF7A4A1E) else MaterialTheme.colorScheme.onSurface)
+        }
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            containerColor = if (night) Color(0xFF0E0A06) else MenuDefaults.containerColor,
+        ) {
+            if (!skins) {
+                Tab.entries.forEachIndexed { i, t ->
+                    val on = i == tab
+                    val mark = if (!on) Color.Transparent else if (night) Color(0xFF2A1A0C) else MaterialTheme.colorScheme.secondaryContainer
+                    DropdownMenuItem(
+                        text = { Text(t.title) },
+                        leadingIcon = { Icon(t.icon, contentDescription = null) },
+                        onClick = { onTab(i); open = false },
+                        colors = colors,
+                        modifier = Modifier.background(mark).semantics { selected = on },
+                    )
+                }
+                HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text(s.label) },
-                    leadingIcon = {
-                        RadioButton(selected = s == current, onClick = null)
-                    },
-                    trailingIcon = {
-                        Box(
-                            Modifier.size(18.dp).clip(RoundedCornerShape(9.dp))
-                                .background(s.swatch)
-                        )
-                    },
-                    onClick = { vm.setSkin(s); open = false },
+                    text = { Text("Skins") },
+                    leadingIcon = { Box(Modifier.size(24.dp).padding(3.dp).clip(CircleShape).background(current.swatch)) },
+                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = { skins = true },
+                    colors = colors,
                 )
+            } else {
+                DropdownMenuItem(
+                    text = { Text("Skins") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Back") },
+                    onClick = { skins = false },
+                    colors = colors,
+                )
+                HorizontalDivider()
+                Skin.entries.forEach { s ->
+                    DropdownMenuItem(
+                        text = { Text(s.label) },
+                        leadingIcon = { RadioButton(selected = s == current, onClick = null) },
+                        trailingIcon = { Box(Modifier.size(18.dp).clip(CircleShape).background(s.swatch)) },
+                        onClick = { vm.setSkin(s); open = false },
+                        colors = colors,
+                    )
+                }
             }
         }
     }
 }
-
 /** The installed version, e.g. "1.4.4". */
 @Composable
 private fun appVersion(): String {
@@ -151,62 +170,47 @@ private fun appVersion(): String {
 }
 
 @Composable
-private fun Screen(vm: LoggerEngine, tab: Int, m: Modifier) = when (Tab.entries[tab]) {
+private fun Screen(vm: LoggerEngine, tab: Int, m: Modifier, menu: @Composable () -> Unit = {}) = when (Tab.entries[tab]) {
     Tab.CONNECT -> ConnectScreen(vm, m)
     Tab.PARAMS -> ParametersScreen(vm, m)
-    Tab.DASH -> DashboardScreen(vm, m)
+    Tab.DASH -> DashboardScreen(vm, m, menu)
     Tab.DIAG -> DiagnosticsScreen(vm, m)
     Tab.PERF -> PerformanceScreen(vm, m)
 }
 
-/** For a phone held sideways: the tabs go down the left, and there's no title bar to take up height. */
+/**
+ * For a phone held sideways: no title bar to take up height. The dashboard has the menu in its own
+ * top row, so its gauges get the whole width; the other pages have it in a narrow strip on the right.
+ */
 @Composable
 private fun CompactFrame(vm: LoggerEngine, tab: Int, onTab: (Int) -> Unit, night: Boolean, barColor: Color) {
     val conn by vm.conn.collectAsStateWithLifecycle()
-    // An open ROM map gets the whole width; its Back button returns to the tabs.
+    // An open ROM map gets the whole width; its Back button returns to the strip.
     val mapOpen by vm.rom.openTable.collectAsStateWithLifecycle()
     val romState by vm.rom.state.collectAsStateWithLifecycle()
-    val hideTabs = Tab.entries[tab] == Tab.DIAG &&
+    val onMap = Tab.entries[tab] == Tab.DIAG &&
         (romState as? RomController.State.Loaded)?.def?.tables?.any { it.name == mapOpen } == true
+    val onDash = Tab.entries[tab] == Tab.DASH
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         Row(
             Modifier.fillMaxSize().then(if (night) Modifier.background(Color.Black) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            if (!hideTabs) Column(
-                Modifier.width(88.dp).fillMaxHeight().background(barColor).verticalScroll(rememberScrollState()),
+            Screen(vm, tab, Modifier.weight(1f).fillMaxHeight()) {
+                ConnDot(conn)
+                AppMenu(vm, tab, onTab, night)
+            }
+            if (!onMap && !onDash) Column(
+                Modifier.width(48.dp).fillMaxHeight().background(barColor),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ConnDot(conn) }
-                    Box(Modifier.size(40.dp)) { SkinMenu(vm) }
-                }
-                Text("V${appVersion()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1)
-                val labelScale = remember { mutableFloatStateOf(1f) }
-                Tab.entries.forEachIndexed { i, t ->
-                    val on = tab == i
-                    val color = when {
-                        night -> if (on) Color(0xFFD9822B) else Color(0xFF5A3A1A)
-                        on -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val pill = if (!on) Color.Transparent else if (night) Color(0xFF2A1A0C) else MaterialTheme.colorScheme.secondaryContainer
-                    Column(
-                        Modifier.fillMaxWidth().selectable(on, role = Role.Tab) { onTab(i) }.padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(pill).padding(horizontal = 18.dp, vertical = 4.dp)) {
-                            Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-                        }
-                        FitText(t.title, 12.dp, color, labelScale)
-                    }
-                }
+                AppMenu(vm, tab, onTab, night)
+                ConnDot(conn)
+                Text("V${appVersion()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
             }
-            Screen(vm, tab, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(vm: LoggerEngine) {
@@ -266,33 +270,10 @@ private fun App(vm: LoggerEngine) {
                     },
                     actions = {
                         ConnBadge(conn)
-                        SkinMenu(vm)
+                        AppMenu(vm, tab, { tab = it }, night)
                     },
                 )
                 if (!night) SkinStripes(skin)
-            }
-        },
-        bottomBar = {
-            NavigationBar(containerColor = barColor) {
-                val labelScale = remember { mutableFloatStateOf(1f) }
-                Tab.entries.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        icon = { Icon(t.icon, contentDescription = null) },
-                        // Five tabs: a long name shrinks to fit rather than being cut off.
-                        label = { FitText(t.title, 11.dp, scale = labelScale) },
-                        colors = if (night) {
-                            NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFFD9822B), selectedTextColor = Color(0xFFD9822B),
-                                indicatorColor = Color(0xFF2A1A0C),
-                                unselectedIconColor = Color(0xFF5A3A1A), unselectedTextColor = Color(0xFF5A3A1A),
-                            )
-                        } else {
-                            NavigationBarItemDefaults.colors()
-                        },
-                    )
-                }
             }
         },
     ) { padding ->
@@ -300,25 +281,4 @@ private fun App(vm: LoggerEngine) {
         Screen(vm, tab, m)
     }
     }
-}
-
-/**
- * One line of text that shrinks (to 60 % at most) until it fits its space, instead of being cut off.
- * Texts sharing a [scale] shrink together, so a row of labels stays the same size.
- */
-@Composable
-private fun FitText(
-    text: String, size: androidx.compose.ui.unit.Dp, color: Color = Color.Unspecified,
-    scale: androidx.compose.runtime.MutableFloatState = remember { mutableFloatStateOf(1f) },
-) {
-    var fits by remember(text, size) { mutableStateOf(false) }
-    val s = scale.floatValue
-    Text(
-        text, color = color, maxLines = 1, softWrap = false,
-        fontSize = with(LocalDensity.current) { (size * s).toSp() },
-        modifier = Modifier.drawWithContent { if (fits) drawContent() },
-        onTextLayout = { r ->
-            if (r.didOverflowWidth && scale.floatValue > 0.6f) { scale.floatValue = minOf(scale.floatValue, s * 0.92f); fits = false } else fits = true
-        },
-    )
 }

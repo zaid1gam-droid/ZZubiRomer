@@ -172,7 +172,7 @@ class PerfController(
         c.problems().firstOrNull()?.let { _note.value = false to "Check the car profile: $it."; return }
         val wideband = widebands().firstOrNull { it.id == _afrSource.value }
         if (wideband != null && wideband.plugin !in pluginsOn) {
-            _note.value = false to "Turn on ${ExternalPlugins.plugin(wideband.plugin)?.name ?: wideband.plugin} under Plugins on the Connect tab, " +
+            _note.value = false to "Turn on ${ExternalPlugins.plugin(wideband.plugin)?.name ?: wideband.plugin} under Plugins on the Connect page, " +
                 "or choose the ECU's front sensor for the A/F ratio."
             return
         }

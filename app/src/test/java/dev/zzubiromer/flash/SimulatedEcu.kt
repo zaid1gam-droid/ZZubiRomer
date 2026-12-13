@@ -37,6 +37,9 @@ class SimulatedEcu(initial: ByteArray, val calId: String = "AZ1N100M", val ecuId
     var flashEnabledEver = false
 
     // ---- set-up ----
+    /** The reply to the reset never arrives, as in the car; or the reset doesn't work at all. */
+    var resetReplyLost = false
+    var resetFails = false
     val volts = ArrayDeque<Double>()
     var defaultVolts = 13.4
     /** Blocks whose cells won't program (a worn-out block): commits there fail. */
@@ -223,8 +226,10 @@ class SimulatedEcu(initial: ByteArray, val calId: String = "AZ1N100M", val ecuId
         val msg = p.copyOf(maxOf(p.size, 16))
         if (!(msg[0] == 0xBE.toByte() && msg[1] == 0xEF.toByte())) {
             if (msg[4] == 0xFF.toByte() && msg[5] == 0xC8.toByte()) {
+                if (resetFails) return null
                 resets++
                 powerCycle()
+                if (resetReplyLost) return null
                 return reply(0xFF.toByte(), 0xC8.toByte())
             }
             return frame(byteArrayOf(0x7F, 0x35) + msg.copyOfRange(0, 16))

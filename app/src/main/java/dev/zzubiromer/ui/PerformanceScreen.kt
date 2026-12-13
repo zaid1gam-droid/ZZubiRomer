@@ -191,7 +191,7 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodySmall,
                 )
                 widebands.firstOrNull { it.id == afrSource && it.plugin !in pluginsOn }?.let {
-                    Text("Its plugin is turned off: turn it on under Plugins on the Connect tab.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text("Its plugin is turned off: turn it on under Plugins on the Connect page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,7 +208,7 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
             dynoProblem?.let { msg ->
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text("Last pull: $msg", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                Text("The Log on the Connect tab says why the pull ended. Save its readings to see it, or to send them.", style = MaterialTheme.typography.bodySmall)
+                Text("The Log on the Connect page says why the pull ended. Save its readings to see it, or to send them.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { perf.saveReadings() }, modifier = Modifier.padding(top = 4.dp)) { Text("Save readings") }
             }
             dyno?.let { r ->

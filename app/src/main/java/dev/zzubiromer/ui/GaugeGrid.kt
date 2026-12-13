@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -47,6 +48,9 @@ internal fun GaugeGrid(
     onEdit: (LoggerParam) -> Unit,
     onMove: (String, String) -> Unit,
     onDrop: () -> Unit,
+    /** Takes the space of two, or with [halves], half the width. */
+    big: (LoggerParam) -> Boolean,
+    halves: Boolean,
     modifier: Modifier = Modifier,
     gauge: @Composable (LoggerParam) -> Unit,
 ) {
@@ -141,7 +145,7 @@ internal fun GaugeGrid(
             }
         },
     ) {
-        items(shown, key = { it.id }) { p ->
+        items(shown, key = { it.id }, span = { GridItemSpan(if (!big(it)) 1 else if (halves) maxOf(1, maxLineSpan / 2) else minOf(2, maxLineSpan)) }) { p ->
             val lifted = held == p.id
             Box(
                 Modifier
@@ -160,7 +164,7 @@ internal fun GaugeGrid(
                     }
                     .semantics {
                         onClick("Change units") { tap(p); true }
-                        onLongClick("Alarm and scale") { edit(p); true }
+                        onLongClick("Gauge settings") { edit(p); true }
                     },
             ) { gauge(p) }
         }

@@ -270,7 +270,7 @@ private fun PluginsCard(vm: LoggerEngine, online: Boolean) {
     }) {
         Text(
             "Wideband controllers and gauges on a USB-to-serial adapter, as in RomRaider. Turn yours on, then tick " +
-                "its sensors under External sensors on the Parameters tab. They're read while the app is connected; " +
+                "its sensors under External sensors on the Parameters page. They're read while the app is connected; " +
                 "use a USB hub to plug in the OpenPort and the adapter together.",
             style = MaterialTheme.typography.bodySmall,
         )

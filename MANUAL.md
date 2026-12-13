@@ -12,14 +12,14 @@ but haven't been tried. The screenshots use simulated data.
 2. [What you need](#2-what-you-need)
 3. [Install](#3-install)
 4. [Quick start](#4-quick-start)
-5. [Connect tab](#5-connect-tab)
-6. [Parameters tab](#6-parameters-tab)
-7. [Dashboard tab](#7-dashboard-tab)
+5. [Connect page](#5-connect-page)
+6. [Parameters page](#6-parameters-page)
+7. [Dashboard page](#7-dashboard-page)
 8. [Alarms and warnings](#8-alarms-and-warnings)
 9. [Live graphs](#9-live-graphs)
 10. [Recording](#10-recording)
-11. [Diagnostics tab](#11-diagnostics-tab)
-12. [Performance tab](#12-performance-tab)
+11. [Diagnostics page](#11-diagnostics-page)
+12. [Performance page](#12-performance-page)
 13. [Saved files](#13-saved-files)
 14. [Skins](#14-skins)
 15. [Troubleshooting](#15-troubleshooting)
@@ -73,11 +73,15 @@ next to RR Logger and starts with default settings. Load your old profile with *
 3. On **Parameters**, tick what you want to see.
 4. On **Dashboard**, watch the values. Press **Record** to save them and **Stop** to finish.
 5. Find the log in the phone's `Download/ZZubiRomer` folder.
-6. When you're done, press **Disconnect** on the Connect tab before unplugging the cable.
+6. When you're done, press **Disconnect** on the Connect page before unplugging the cable.
 
-## 5. Connect tab
+**Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Diagnostics** and
+**Performance**. **Skins** is below them. Some pictures in this manual are from before 0.58 and still show the
+pages along the bottom or the left edge.
 
-<img src="docs/images/connect.jpg" width="280" alt="Connect tab">
+## 5. Connect page
+
+<img src="docs/images/connect.jpg" width="280" alt="Connect page">
 
 ### Connection
 
@@ -178,9 +182,9 @@ available only while disconnected.
 The last messages, newest at the bottom: connections, recordings, alarms (in red) and errors. It's cleared
 when the app closes. To share it, long-press the text, select it and copy.
 
-## 6. Parameters tab
+## 6. Parameters page
 
-<img src="docs/images/parameters.jpg" width="280" alt="Parameters tab">
+<img src="docs/images/parameters.jpg" width="280" alt="Parameters page">
 
 - **Tick** a parameter to show and record it. Fewer parameters give a faster rate.
 - **Search** by name, or by exact id such as `P8`.
@@ -215,7 +219,7 @@ many parameters means about half the samples per second for each.
 - **Calculated parameters** are worked out from others, which are read too.
 - Watch the samples per second at the top of the Dashboard. If it drops a lot, untick something.
 
-## 7. Dashboard tab
+## 7. Dashboard page
 
 | Dials | Tiles | Night |
 |---|---|---|
@@ -227,7 +231,7 @@ shows both rates.
 | Control | What it does |
 |---|---|
 | **Share** (next to Record) | Opens `Download/ZZubiRomer` to pick logs, then Android's share menu. Hold a file to select several. |
-| **Connect** | Shown in place of Record until the app is connected. Connects with the cable and mode chosen on the Connect tab. |
+| **Connect** | Shown in place of Record until the app is connected. Connects with the cable and mode chosen on the Connect page. |
 | **Record / Stop** | Starts and stops a recording |
 | **Graph** | Live graphs instead of gauges ([section 9](#9-live-graphs)) |
 | **Dials** | On: round gauges. Off: tiles. |
@@ -238,14 +242,19 @@ shows both rates.
 
 <img src="docs/images/sideways.jpg" width="560" alt="Dashboard held sideways">
 
-The tabs move to the left edge and the logo is left out, so the gauges or graphs get most of the screen.
-The dot at the top left shows the connection. Graphs sit two across, and a combined graph has its names beside
+The logo is left out and the gauges or graphs use the whole width. **⋮** and a dot showing the connection
+are at the top right. The other pages keep them in a narrow strip on the right. Graphs sit two across, and a combined graph has its names beside
 it. You can turn the phone while recording.
 
 **Arranging the gauges**
 - **Hold a gauge and drag it** to a new place, like an icon on the home screen. Drag to the top or bottom
   edge to scroll. The order is saved, and new recordings use it for their columns.
 - To pick a gauge up, hold its dial or name, not the alarm switch below it.
+- **To make a gauge bigger,** hold it without moving, let go, turn on **Increase gauge size** and press **Save**. It
+  takes the space of two gauges, with a larger dial or number. With the phone sideways it takes half the width, so
+  two of them fill the screen. You can do this to as many as you like, and
+  they stay where they are in the order. If a big one leaves a gap, drag a gauge to fill it. The sizes are
+  remembered, and saved in profiles. On a screen too narrow for two gauges side by side, nothing changes.
 
 **Not connected:** the selected gauges still show, so you can arrange them and set alarms, scales and
 units. With **Graph** on, the graphs show the end of the last session, until you connect again, press
@@ -263,11 +272,12 @@ Reset or close the app.
 - **MIN** and **MAX** are the lowest and highest values since you connected or pressed Reset.
 - The **switch at the bottom** turns the alarm on or off. Tap its text, or **hold the gauge
   and let go**, to set the alarm or redline.
-- Switch parameters show a green (**ON**) or red (**OFF**) light, and have no MIN, MAX or alarm.
+- Switch parameters show a green (**ON**) or red (**OFF**) light, and have no MIN, MAX or alarm. Holding one only
+  offers **Increase gauge size**.
 - **N/A** means the ECU refuses that parameter, or there's no recent value. **—** means no reading yet.
 
-The screen doesn't lock by itself while this tab is showing, unless you press the power button. On the other
-tabs, the phone's normal screen timeout applies; logging carries on with the screen off.
+The screen doesn't lock by itself while this page is showing, unless you press the power button. On the other
+pages, the phone's normal screen timeout applies; logging carries on with the screen off.
 
 ## 8. Alarms and warnings
 
@@ -345,7 +355,7 @@ The file is written to the phone every second, so little is lost if Android clos
 
 ### Switching the car off
 
-The **Continue log after ignition off** switch on the Connect tab decides what happens.
+The **Continue log after ignition off** switch on the Connect page decides what happens.
 
 **Off (the default):** the log is saved and recording stops. Once the ECU stops answering, the app
 disconnects.
@@ -353,7 +363,7 @@ disconnects.
 **On:** the log pauses, and continues in the **same file** when the car is back on.
 - While the ECU is silent, the status shows **Car off**. The log waits for up to an hour, then is
   saved.
-- To finish early, press **Stop** on the Dashboard or **Save and disconnect** on the Connect tab.
+- To finish early, press **Stop** on the Dashboard or **Save and disconnect** on the Connect page.
 - The time column keeps counting, so you'll see a jump in the file.
 - After a longer stop, it can take about 3 seconds to resume, so the engine start may be missed.
 
@@ -363,7 +373,7 @@ doesn't end a recording.
 
 ### Recording with the rear defogger
 
-Turn on **Rear defogger starts the log** on the Connect tab. Then, while connected:
+Turn on **Rear defogger starts the log** on the Connect page. Then, while connected:
 - **Defogger on** starts recording the ticked parameters, just like pressing **Record**.
 - **Defogger off** saves the log.
 
@@ -384,11 +394,11 @@ Things to know:
   rows. For up to about half a second after the car restarts, they can be from before the stop.
 - Volumetric Efficiency can spike when the engine stops or the throttle opens suddenly.
 
-## 11. Diagnostics tab
+## 11. Diagnostics page
 
 | Codes and learning values | Learning values read |
 |---|---|
-| <img src="docs/images/diagnostics.jpg" width="240" alt="Diagnostics tab"> | <img src="docs/images/learning.jpg" width="240" alt="Learning values"> |
+| <img src="docs/images/diagnostics.jpg" width="240" alt="Diagnostics page"> | <img src="docs/images/learning.jpg" width="240" alt="Learning values"> |
 
 Connect first. The ignition must be on.
 
@@ -458,7 +468,11 @@ EcuFlash. The axis names and units are above the table. **About** shows the defi
   turn it, pinch to zoom, double-tap to put it back.
 - Tap a point to select it. Its value and position show at the top, and the edit buttons work as they do
   on the table.
-- While connected, a cyan marker shows where the engine is. The recorded trace shows on the table only.
+- While connected, a cyan marker shows where the engine is.
+- A recorded trace shows here too, and builds up as you drive. On a 3D surface the areas visited stay bright
+  inside a white outline, and the rest is dimmed. On a line, the points visited have a white ring and the rest
+  is faint. **Clear trace** brings the full colours back. How long the engine spent in each cell shows on the
+  table and in the saved picture.
 - A single value or a switch has no graph.
 
 | 2D map | 3D map |
@@ -482,7 +496,7 @@ the definition file uses.
 - Changed cells are bold with a white corner mark, and changed tables are marked in the list.
 - Switches show their states: tap one to choose it.
 
-**Holding the phone sideways:** the map gets the whole screen. The tabs are hidden until **‹ Back**.
+**Holding the phone sideways:** the map gets the whole screen. The menu is hidden until **‹ Back**.
 The axis names and **Units** move into **About**, the trace switch joins the title row, and the edit buttons stand
 in a column beside the map once a cell is selected. **Done** clears the selection and gives the map
 back its full width.
@@ -500,10 +514,11 @@ value the ECU took from the map.
   Load (E32) and Engine Speed (P8). If one isn't ticked, the app says which and offers **Log it**.
   If the ECU doesn't answer E32, it offers Engine Load (Calculated) (P200) instead.
 - **Record trace** keeps a record of every cell the engine visits while it's on, even with the
-  screen on another tab. Cells never visited are dimmed; visited cells are outlined, more thickly
+  screen on another page. Cells never visited are dimmed; visited cells are outlined, more thickly
   where the engine spent longer. **Clear trace** starts again.
 - **Save image** (**Save** when the phone is sideways) writes the map and its trace as a picture to
-  `Download/ZZubiRomer`, named `trace_<table>_<date>_<time>.png`. Like the screen, it dims cells never
+  `Download/ZZubiRomer`, named `trace_<table>_<date>_<time>.png`. It's always the table, even when saved
+  from the graph. Like the screen, it dims cells never
   visited and outlines the visited ones. Each visited cell also shows the share of the time the engine
   spent there. The heading gives the ROM, the axes, when it was saved and how many samples it holds.
   It's available once the trace has some cells.
@@ -529,7 +544,7 @@ address in a MerpMod-patched ROM's own XML.
 Copies the whole ROM (1 MB) out of the car and saves it on the phone, like EcuFlash's **Read from
 ECU**. Nothing in the ECU's flash is erased or written. No ROM file is needed first.
 
-> **Status: tested against a simulator only, not yet on a car.** The first time, compare the file with
+> **Status: the login and block check work on a 2014 STI, but a whole read has only been tested against a simulator.** The first time, compare the file with
 > one read by EcuFlash if you have it.
 
 It's for SH7058 ECUs flashed over CAN, such as the 2014 EDM STI. The app looks up the ECU's CAL ID in the
@@ -543,12 +558,13 @@ ECU definitions first:
 
 An ECU whose tune has locked the login can't be read.
 
-1. Ignition ON, engine OFF, lights, fan and radio off. A battery charger is best: it doesn't start below 12.5 V.
-2. Disconnect the logger (Connect tab).
+1. Ignition ON, engine OFF, lights, fan and radio off. A battery charger is best: it doesn't start below 12.2 V.
+2. Disconnect the logger (Connect page).
 3. **Diagnostics** → ROM editor → **Read from ECU…** → **Read ROM**. Keep the page open until it finishes.
    Each of the 16 blocks turns green once its CRC matches the ECU's own.
-4. Wait until it says the ECU was restarted before starting the engine. If it says the restart wasn't
-   confirmed, switch the ignition off for 10 seconds first.
+   Don't lock the phone.
+4. When it's finished, switch the ignition OFF for 10 seconds before starting the engine (see
+   [After a run](#after-a-run)).
 
 The file is saved as `Download/ZZubiRomer/<CAL ID>_read_<date>_<time>.bin`. **Open in editor** opens it, and
 **Save a copy…** puts another copy where you choose. Keep the first one you read as a backup of what was in the car.
@@ -567,7 +583,7 @@ for CAN-flashed SH7058 ECUs such as the 2014 EDM STI.
 > EcuFlash on a laptop.
 
 **Before you start:** ignition ON, engine OFF, lights, fan and radio off. Put a battery charger or
-support unit on the battery (not a jump pack): nothing starts below 12.5 V, and a write stops before a
+support unit on the battery (not a jump pack): compare and test write don't start below 12.2 V or a write below 12.5 V, and a write stops before a
 block if the battery drops below 12.0 V. Charge the phone, push the cable in firmly and don't use a hub
 with other devices on it. Disconnect the logger first. The screen stays on while it works, and Back is
 blocked until it finishes.
@@ -576,12 +592,27 @@ The ROM must be 1 MB with its CAL ID at 0x2004, and the ECU's ID and CAL ID must
 can't flash an AZ1N100M file into a different ECU). It must have correct checksums for a test write
 or a write; save it from the ROM editor first.
 
+**When to connect:** you don't need to connect within a few seconds of turning the ignition on. The app logs in
+through the ECU's normal diagnostics. It doesn't keep the connection open between runs: each one logs in, does its
+job, restarts the ECU and lets go of the cable. You can do several in a row, also with different ROMs, with the
+ignition left on. If a login is refused, switch the ignition off for 10 seconds and try again.
+
+**Don't lock the phone during a run.** In the first test on a car the phone lost the cable when it was locked. If the
+app says the OpenPort isn't answering, unplug both ends of the cable for 5 seconds.
+
+#### After a run
+
+Switch the ignition OFF for 10 seconds before starting the engine. While the app talks to the ECU, the ECU doesn't
+send its usual messages to the car's other control units, and they can keep a warning on (on a 2014 STI the
+centre diff lights flashed until the ignition was switched off and on).
+
 **1. Compare (read only).** Logs in to the ECU's bootloader, uploads FastECU's kernel into the ECU's
 RAM, asks it for a CRC of each of the 16 flash blocks and compares them with the ROM. The grid shows
 each block: green the same, amber different, outlined FB01–FB08 (the bootloader area). Then it restarts
 the ECU. Nothing is erased or written.
 
-**2. Test write (nothing written).** Does everything a write does for the blocks that differ (erase,
+**2. Test write (nothing written).** It only tests blocks that differ, so with the ROM that's already in the ECU it
+stops after comparing ("Nothing to test"). Does everything a write does for the blocks that differ (erase,
 512-byte transfers, a CRC check of each 4 KB) but with the kernel's flash locked, so the erase and
 write are only pretended. At the end it checks every block's CRC is the same as before and restarts the
 ECU. Use this to check the cable, phone and battery hold up for a full run.
@@ -591,6 +622,7 @@ you to tick that it's a spare ECU on a bench and that you can recover it in boot
 ECU…** needs WRITE typed. It compares first and rewrites only the blocks that differ, never FB01–FB08,
 then checks every block and only then restarts the ECU.
 
+The progress and result show under the step you pressed, and the page scrolls to them. The log is further down.
 Each run's log is saved as `Download/ZZubiRomer/flash_<mode>_<date>.txt`.
 
 **Risks.** A write erases flash blocks. If the cable is pulled, the phone dies or the battery drops in
@@ -624,13 +656,13 @@ with boot-mode recovery ready:
 3. The USB cable pulled on purpose during a 512-byte transfer, an erase and a commit, then resume
    (this tests the raw-CAN flush that clears the kernel's half-received message).
 4. Power cut during a write, then a second run logging in to the bootloader without the ECU's IDs.
-5. Erase and commit times against the app's timeouts, and the 12.5 V / 12.0 V battery limits.
+5. Erase and commit times against the app's timeouts, and the 12.5 V / 12.2 V / 12.0 V battery limits.
 6. The phone with the screen off, another app in front and a low phone battery during a write.
 7. The kernel built from FastECU-kernels' source matching the included binary.
 
-## 12. Performance tab
+## 12. Performance page
 
-<img src="docs/images/performance.jpg" width="280" alt="Performance tab">
+<img src="docs/images/performance.jpg" width="280" alt="Performance page">
 
 A timer for 0-100 km/h, 0-60 mph and the quarter mile, and a road dyno. Both work out their
 results from the ECU's own readings, so they're estimates, not official times or a chassis dyno.
@@ -704,7 +736,7 @@ The app watches the **pedal**, not the throttle plate. On a drive-by-wire Subaru
 plate fully with the pedal only part-way down, then moves it on its own during a pull, so the plate
 doesn't show what your foot is doing. (On an ECU without a pedal reading it falls back to the plate.)
 
-If a pull can't be worked out, the reason shows on the Road dyno card, and the Log on the Connect tab
+If a pull can't be worked out, the reason shows on the Road dyno card, and the Log on the Connect page
 says why it ended. **Save readings** saves what was read, as `zzubiromerPull_yyyyMMdd-HHmmss.csv`, so
 you can look at it or send it for checking.
 
@@ -716,10 +748,10 @@ where its figures came from. Under the chart is an
 engine estimate, using the drivetrain loss. Once a sheet is saved the button reads **Saved**;
 **Share** then sends the saved files instead of making a copy.
 
-- **A/F ratio from** appears when a wideband plugin is turned on (see Plugins on the Connect tab).
+- **A/F ratio from** appears when a wideband plugin is turned on (see Plugins on the Connect page).
   Choose the wideband rather than the **ECU front sensor**: the front sensor can't read richer than
   about 11.1, so under boost it shows a flat line at that figure instead of the real mixture. The
-  wideband doesn't need to be ticked on the Parameters tab. If its plugin is turned off, **Arm**
+  wideband doesn't need to be ticked on the Parameters page. If its plugin is turned off, **Arm**
   says so.
 - **kW and Nm** switches units from hp and lb-ft.
 - **SAE correction** corrects to standard air (25 °C, 99 kPa) using intake temperature and air
@@ -760,7 +792,7 @@ Uninstalling the app doesn't delete them.
 
 <img src="docs/images/sti.jpg" width="280" alt="WRX STI skin">
 
-Tap **⋮** at the top right to choose **Default**, **Subaru**, **Subaru WRX** or **Subaru
+Tap **⋮**, then **Skins**, to choose **Default**, **Subaru**, **Subaru WRX** or **Subaru
 WRX STI**.
 
 ## 15. Troubleshooting

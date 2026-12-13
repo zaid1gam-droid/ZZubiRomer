@@ -69,7 +69,7 @@ interface FlashListener {
  *
  *  - only the exact 16-block table; FB01–FB08 are never erased, and every erase address is checked;
  *  - the ECU's CAL ID and ECU ID must match the ROM, and so must FB01–FB08 before anything is written;
- *  - nothing starts below [MIN_START_VOLTS], and no block is started below [MIN_BLOCK_VOLTS];
+ *  - a write doesn't start below [MIN_START_VOLTS], nor anything else below [MIN_READ_VOLTS], and no block is started below [MIN_BLOCK_VOLTS];
  *  - after a drop it reconnects, finds the running kernel (un-sticking it if needed, see [Recovery]),
  *    compares again and rewrites only the blocks that differ;
  *  - the reset is only sent once the final compare has passed.
@@ -209,14 +209,14 @@ class Flasher(
         val v = link.batteryVolts()
         log("Battery %.2f V".format(v))
         if (v < min) throw Stop(
-            "The battery is at %.1f V; %s needs at least %.1f V. Connect a battery charger or support unit (not a jump pack) and try again.".format(v, what, min),
+            "The battery is at %.2f V; %s needs at least %.2f V. Connect a battery charger or support unit (not a jump pack) and try again.".format(v, what, min),
         )
     }
 
     // ---- one attempt (a resume after a drop is another attempt) -------------------------
 
     private fun runOnce(link: FlashLink, rom: FlashRom, mode: FlashMode, allowLogin: Boolean, baselineIn: List<BlockCrc>?, keepBaseline: (List<BlockCrc>) -> Unit): FlashOutcome {
-        checkVoltage(link, MIN_START_VOLTS, "starting")
+        checkVoltage(link, if (mode == FlashMode.WRITE) MIN_START_VOLTS else MIN_READ_VOLTS, "starting")
 
         val resumed = findKernel(link)
         if (!resumed) {
@@ -250,9 +250,9 @@ class Flasher(
 
         if (mode == FlashMode.COMPARE) {
             if (cancelled()) throw Stop("Stopped.")
-            val summary = if (differ.isEmpty()) "The ECU matches the ROM: all 16 blocks are the same."
+            val result = if (differ.isEmpty()) "The ECU matches the ROM: all 16 blocks are the same."
             else "${differ.size} of 16 blocks differ: ${differ.joinToString { it.block.name }}."
-            finishWithReset(link, before, verifiedWrite = false)
+            val summary = result + finishWithReset(link, before, verifiedWrite = false)
             step(summary)
             return FlashOutcome.Done(mode, summary, blocks, logLines.toList())
         }
@@ -262,8 +262,9 @@ class Flasher(
         val plan = differ.map { it.block }
         plan.forEach { check(!it.protected) { "${it.name} is in the plan" } }
         if (plan.isEmpty()) {
-            val summary = "Nothing to write: the ECU already matches the ROM."
-            finishWithReset(link, before, verifiedWrite = realWrite)
+            val summary = "Nothing to ${if (realWrite) "write" else "test"}: the ECU already matches the ROM." +
+                (if (realWrite) "" else " Only blocks that differ are test-written.") +
+                finishWithReset(link, before, verifiedWrite = realWrite)
             step(summary)
             return FlashOutcome.Done(mode, summary, blocks, logLines.toList())
         }
@@ -300,9 +301,9 @@ class Flasher(
                 "LEAVE THE IGNITION ON. Something was written in a test write. The kernel is still running.",
             )
         }
-        finishWithReset(link, after, verifiedWrite = realWrite)
-        val summary = if (realWrite) "Written and verified: ${plan.joinToString { it.name }}."
+        val result = if (realWrite) "Written and verified: ${plan.joinToString { it.name }}."
         else "Test write passed: ${plan.size} block(s) sent and checked by the kernel, flash unchanged."
+        val summary = result + finishWithReset(link, after, verifiedWrite = realWrite)
         step(summary)
         listener.progress(1f)
         return FlashOutcome.Done(mode, summary, blocks, logLines.toList())
@@ -321,7 +322,7 @@ class Flasher(
     }
 
     private fun readOnce(link: FlashLink, copy: RomCopy, confirmed: UnlistedEcu?, ecuType: (String) -> EcuType?, allowLogin: Boolean): FlashOutcome {
-        checkVoltage(link, MIN_START_VOLTS, "starting")
+        checkVoltage(link, MIN_READ_VOLTS, "starting")
         if (findKernel(link)) {
             if (journal.session == null) copy.foreignKernel = true
             runCatching { flashMode(link, realWrite = false) }.onFailure { log("Couldn't lock the kernel's flash: ${it.message}") }
@@ -359,8 +360,7 @@ class Flasher(
             false
         }
         journal.end()
-        val end = if (restarted) "$summary The ECU was restarted."
-            else "$summary The ECU didn't confirm the restart: switch the ignition OFF for 10 seconds before starting the car."
+        val end = summary + restartText(restarted)
         step(end)
         listener.progress(1f)
         return FlashOutcome.Done(FlashMode.READ, end, blocks, logLines.toList(), copy.image)
@@ -414,7 +414,7 @@ class Flasher(
         if (copy.foreignKernel) throw Stop("Stopped.")
         val restarted = reset(link)
         journal.end()
-        throw Stop("Stopped.", if (restarted) "Nothing was written, and the ECU was restarted."
+        throw Stop("Stopped.", if (restarted) "Nothing was written, and the ECU was restarted. Switch the ignition OFF for 10 seconds before starting the car."
             else "Nothing was written. The ECU didn't confirm the restart: switch the ignition OFF for 10 seconds before starting the car.")
     }
 
@@ -615,7 +615,7 @@ class Flasher(
      * is unfinished (the journal says erasing started and this run didn't verify a write) or any
      * block is blank in the ECU but not in the ROM.
      */
-    private fun finishWithReset(link: FlashLink, ecu: List<BlockCrc>, verifiedWrite: Boolean) {
+    private fun finishWithReset(link: FlashLink, ecu: List<BlockCrc>, verifiedWrite: Boolean): String {
         val blank = ecu.filter { it.ecu == blankCrc(it.block.length) && it.rom != it.ecu }
         val unfinished = journal.session?.erasing == true && !verifiedWrite
         if (blank.isNotEmpty() || unfinished) {
@@ -626,29 +626,52 @@ class Flasher(
             )
         }
         if (verifiedWrite) check(ecu.all { it.same }) { "reset before a verified write" }
-        reset(link)
+        val restarted = reset(link)
         journal.end()
+        return restartText(restarted)
     }
 
     private fun blankCrc(length: Int): Int = blankCrcs.getOrPut(length) { SubaruCrypto.crc32(ByteArray(length) { 0xFF.toByte() }) }
     private val blankCrcs = HashMap<Int, Int>()
 
-    /** Restarts the ECU; false if the kernel didn't confirm it. */
+    /**
+     * Restarts the ECU; true once its own program answers again. The kernel resets straight after
+     * queueing its reply, so the reply is often lost (in the car, 2026-12-13) and says nothing either way.
+     */
     private fun reset(link: FlashLink): Boolean {
         step("Restarting the ECU…")
         resetSent = true
-        val ok = try {
-            Kernel.isResetReply(send(link, Kernel.RESET, MEDIUM_MS))
+        try {
+            if (Kernel.isResetReply(send(link, Kernel.RESET, MEDIUM_MS))) log("The kernel acknowledged the reset")
         } catch (e: LinkException) {
             if (e is dev.zzubiromer.transport.CableException) throw e
-            false
         }
-        log(if (ok) "The kernel acknowledged the reset" else "No reset reply: switch the ignition off and on to restart the ECU")
         kernelSeen = false
-        sleep(500)
-        return ok
+        repeat(RESTART_TRIES) {
+            sleep(500)
+            try {
+                // The CAL ID request: only the ECU's own program answers it, not the kernel or the bootloader.
+                val r = send(link, byteArrayOf(0x09, 0x04), MEDIUM_MS)
+                if (r.size > 3 && r[0] == 0x49.toByte() && r[1] == 0x04.toByte()) {
+                    log("The ECU is running its own program again")
+                    return true
+                }
+            } catch (e: dev.zzubiromer.transport.CableException) {
+                log("The cable dropped while waiting for the ECU to restart")
+                return false
+            } catch (e: LinkException) {
+                // still starting
+            }
+        }
+        log("The ECU didn't answer after the restart")
+        return false
     }
 
+    /** What to do after a run, for the end of its result. */
+    private fun restartText(restarted: Boolean) =
+        if (restarted) " The ECU was restarted. Switch the ignition OFF for 10 seconds before starting the car, or a warning light " +
+            "(such as the centre diff's) can stay on: the car's other control units lost contact with the ECU."
+        else " The ECU didn't confirm the restart: switch the ignition OFF for 10 seconds before starting the car."
     // ---- outcome ------------------------------------------------------------------
 
     private fun guidance(mode: FlashMode): String = when {
@@ -686,8 +709,10 @@ class Flasher(
         const val KERNEL_ASSET = "flash/ssmk_can_tp_sh7058.bin"
         const val KERNEL_SHA256 = "65EFD454C3B1919CEA19615F5992983E97BB9CB28C76D42F397135308D2166FE"
 
-        /** Below this, nothing starts (a resting battery under 12.5 V is half flat). */
+        /** Below this, a write doesn't start (a resting battery under 12.5 V is half flat). */
         const val MIN_START_VOLTS = 12.5
+        /** The same for a read, compare or test write, which change nothing (the user's choice, 2026-12-13). */
+        const val MIN_READ_VOLTS = 12.2
         /** Checked again before each block; a little lower, as fans and lights pull it down. */
         const val MIN_BLOCK_VOLTS = 12.0
 
@@ -695,6 +720,9 @@ class Flasher(
         const val PAGE_SIZE = 0x400
         /** Tries for a page with a bad reply, and for a block whose CRC is wrong. */
         const val READ_TRIES = 3
+
+        /** Half-second tries for the ECU's own program to answer after a restart. */
+        const val RESTART_TRIES = 6
 
         const val MAX_RESUMES = 3
         const val RECONNECT_TRIES = 5

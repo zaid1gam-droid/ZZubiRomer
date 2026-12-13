@@ -35,7 +35,7 @@ Subarus may work but haven't been tried. See [NOTES.md](NOTES.md) for what has b
   and can record every cell it visits. Maps can be shown as 2D or 3D graphs, in metric or
   imperial units.
 - **Read ROM from ECU (beta):** copy the ECU's whole ROM to a file on the phone, checked block by
-  block. For SH7058 ECUs flashed over CAN. Tested against a simulator only, not yet on a car.
+  block. For SH7058 ECUs flashed over CAN. Login and compare work on a 2014 STI; reading has only been tested against a simulator.
 - **Flash (beta):** compare a ROM with the ECU block by block, and a test write with the flash
   locked, using FastECU's SH7058 CAN kernel. Real writes are built but for bench testing only;
   flash the car with EcuFlash for now. See the manual's Flash section.
@@ -63,7 +63,7 @@ You need Android 10 or newer, an OpenPort 2.0, and a USB data cable or OTG adapt
    has been published. Otherwise build it (below).
 2. Open it on the phone and allow installing from that source.
 3. **Take the micro-SD card out of the OpenPort** and plug it into the car and the phone.
-4. Turn the ignition on, choose a connection on the **Connect** tab, press **Connect** and allow
+4. Turn the ignition on, choose a connection on the **Connect** page, press **Connect** and allow
    USB access.
 
 | Connection | Use it for |
@@ -72,7 +72,7 @@ You need Android 10 or newer, an OpenPort 2.0, and a USB data cable or OTG adapt
 | CAN | Fast, standard parameters. The ECU may refuse Extended ones. |
 | CAN + K-line | Both at once, where the car supports both. |
 
-Then tick parameters on the **Parameters** tab, watch and **Record** them on the **Dashboard**, and
+Then tick parameters on the **Parameters** page, watch and **Record** them on the **Dashboard**, and
 use **Diagnostics** for trouble codes, learning values, the ROM editor and flashing, and
 **Performance** for timed runs and the road dyno.
 

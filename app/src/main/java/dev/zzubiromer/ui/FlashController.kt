@@ -152,6 +152,7 @@ class FlashController(
         _progress.value = null
         _step.value = "Starting…"
         log("Flash: ${mode.label} of ${rom?.name ?: "the ECU's ROM"} started")
+        LoggerService.startForFlash(app)
         scope.launch(Dispatchers.IO) {
             val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
             val wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zzubiromer:flash").apply { acquire(2 * 60 * 60 * 1000L) }
@@ -170,6 +171,7 @@ class FlashController(
             _outcome.value = outcome
             _interrupted.value = journal.session
             _running.value = false
+            LoggerService.stop(app)
             log("Flash: " + when (outcome) {
                 is FlashOutcome.Done -> outcome.summary
                 is FlashOutcome.Failed -> "FAILED: ${outcome.message}"

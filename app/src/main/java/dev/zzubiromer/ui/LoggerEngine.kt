@@ -193,6 +193,19 @@ class LoggerEngine(private val app: Application) {
         prefs.edit().putBoolean("dials", on).apply()
     }
 
+    private val _bigGauges = MutableStateFlow(idSet(prefs.getString("bigGauges", null)))
+    /** Ids of the gauges shown at double size. */
+    val bigGauges: StateFlow<Set<String>> = _bigGauges.asStateFlow()
+
+    private fun idSet(s: String?): Set<String> = s?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+
+    fun setBigGauge(id: String, on: Boolean) = setBigGauges(if (on) _bigGauges.value + id else _bigGauges.value - id)
+
+    private fun setBigGauges(ids: Set<String>) {
+        _bigGauges.value = ids
+        prefs.edit().putString("bigGauges", ids.joinToString(",")).apply()
+    }
+
     private val _night = MutableStateFlow(prefs.getBoolean("night", false))
     /** Night mode: dark, dimmed dashboard for driving. */
     val night: StateFlow<Boolean> = _night.asStateFlow()
@@ -395,7 +408,7 @@ class LoggerEngine(private val app: Application) {
         return Profile(
             mapOf(
                 "linkKind" to _linkKind.value.name, "fastPoll" to "${_fastPoll.value}", "keepLog" to "${_keepLog.value}", "defogLog" to "${_defogLog.value}",
-                "onlyEcu" to "${_onlyEcu.value}", "skin" to _skin.value.name, "dials" to "${_dials.value}", "night" to "${_night.value}",
+                "onlyEcu" to "${_onlyEcu.value}", "skin" to _skin.value.name, "dials" to "${_dials.value}", "night" to "${_night.value}", "bigGauges" to _bigGauges.value.joinToString(","),
                 "graph" to "${_graph.value}", "graphCombine" to "${_graphCombine.value}", "graphSeconds" to "${_graphSeconds.value}", "car" to perf.selectedForProfile(),
             ) + rom.profileSettings(),
             _selected.value,
@@ -478,6 +491,7 @@ class LoggerEngine(private val app: Application) {
         flag("onlyEcu") { setOnlyEcu(it) }
         flag("dials") { setDials(it) }
         flag("night") { setNight(it) }
+        s["bigGauges"]?.let { setBigGauges(idSet(it)) }
         flag("graph") { setGraph(it) }
         flag("graphCombine") { setGraphCombine(it) }
         perf.loadFromProfile(p.cars, s["car"])

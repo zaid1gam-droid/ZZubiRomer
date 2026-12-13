@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -120,8 +121,14 @@ internal fun MapGraph(vm: LoggerEngine, layout: Layout, version: Int, selected: 
     val now by vm.readings.collectAsStateWithLifecycle()
     val conn by vm.conn.collectAsStateWithLifecycle()
     val live = if (conn is ConnState.Connected && rom.traceable(layout.table)) rom.live(layout.t, now) else null
-    if (layout.table.kind == TableKind.THREE_D) Surface3D(layout, version, selected, live, onTap, onClear)
-    else Line2D(layout, version, selected, live, onTap, onClear)
+    // Which points the recorded trace has been to, or null with no trace. Read afresh at each tick,
+    // the counts being changed in place.
+    val tick by rom.traceTick.collectAsStateWithLifecycle()
+    val visited = remember(layout.table, tick) {
+        rom.hits(layout.table)?.takeIf { it.size == layout.cols * layout.rows && it.any { k -> k > 0 } }?.let { h -> BooleanArray(h.size) { h[it] > 0 } }
+    }
+    if (layout.table.kind == TableKind.THREE_D) Surface3D(layout, version, selected, visited, live, onTap, onClear)
+    else Line2D(layout, version, selected, visited, live, onTap, onClear)
 }
 
 private fun axisTitle(a: RomAxis?) = a?.let { it.name + (it.scaling.units.takeIf { u -> u.isNotBlank() && u != it.name }?.let { u -> " ($u)" } ?: "") }.orEmpty()
@@ -138,6 +145,8 @@ private fun shortUnits(u: String) = Regex("\\(([^()]*)\\)$").find(u)?.groupValue
 
 private val MARK = Color.White
 private val LIVE_MARK = Color(0xFF00E5FF)
+/** Round what the recorded trace has been to, as on the table. */
+private val VISITED = Color.White
 
 private fun DrawScope.dot(at: Offset, r: Float, c: Color) {
     drawCircle(Color.Black, r + 1.5.dp.toPx(), at)
@@ -154,7 +163,7 @@ private fun DrawScope.label(m: TextMeasurer, text: String, at: Offset, style: Te
 }
 
 @Composable
-private fun Line2D(layout: Layout, version: Int, selected: Set<Int>, live: RomController.Live?, onTap: (Int) -> Unit, onClear: () -> Unit) {
+private fun Line2D(layout: Layout, version: Int, selected: Set<Int>, visited: BooleanArray?, live: RomController.Live?, onTap: (Int) -> Unit, onClear: () -> Unit) {
     val t = layout.t
     val n = layout.cols
     val values = remember(t, version) { DoubleArray(n) { t.value(layout.cx(it), layout.cy(it)) } }
@@ -219,10 +228,21 @@ private fun Line2D(layout: Layout, version: Int, selected: Set<Int>, live: RomCo
             if (pen) path.lineTo(x(pos[i]), y(values[i])) else path.moveTo(x(pos[i]), y(values[i]))
             pen = true
         }
-        drawPath(path, line, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // With a trace, what it hasn't been to is faint; the line is bright halfway to the next point.
+        val faint = line.copy(alpha = 0.35f)
+        drawPath(path, if (visited == null) line else faint, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (visited != null) for (i in 0 until n) if (visited[i] && values[i].isFinite()) {
+            val here = Offset(x(pos[i]), y(values[i]))
+            for (j in listOf(i - 1, i + 1)) if (j in 0 until n && values[j].isFinite()) {
+                drawLine(line, here, (here + Offset(x(pos[j]), y(values[j]))) / 2f, 3.5.dp.toPx(), StrokeCap.Round)
+            }
+        }
         for (i in 0 until n) if (values[i].isFinite()) {
             val at = Offset(x(pos[i]), y(values[i]))
-            if (i in selected) dot(at, 6.dp.toPx(), MARK) else drawCircle(line, 4.dp.toPx(), at)
+            if (i in selected) dot(at, 6.dp.toPx(), MARK)
+            else if (visited == null) drawCircle(line, 4.dp.toPx(), at)
+            else if (visited[i]) { dot(at, 6.dp.toPx(), VISITED); drawCircle(line, 4.dp.toPx(), at) }
+            else drawCircle(faint, 4.dp.toPx(), at)
         }
         live?.col?.let { c ->
             val px = x(GraphMath.between(pos, c))
@@ -239,7 +259,7 @@ private const val START_YAW = -0.65f
 private const val START_PITCH = 0.55f
 
 @Composable
-private fun Surface3D(layout: Layout, version: Int, selected: Set<Int>, live: RomController.Live?, onTap: (Int) -> Unit, onClear: () -> Unit) {
+private fun Surface3D(layout: Layout, version: Int, selected: Set<Int>, visited: BooleanArray?, live: RomController.Live?, onTap: (Int) -> Unit, onClear: () -> Unit) {
     val t = layout.t
     val cols = layout.cols; val rows = layout.rows
     val px = remember(t, version) { GraphMath.positions(layout.colAxis?.takeIf { it.address != null }?.let(t::axisValues), cols).map { it * 2 - 1 }.toFloatArray() }
@@ -321,6 +341,7 @@ private fun Surface3D(layout: Layout, version: Int, selected: Set<Int>, live: Ro
             v.depth((px[c] + px[c + 1]) / 2, (py[r] + py[r + 1]) / 2, z(z))
         }
         val path = Path()
+        val quarter = Path()
         val wire = Stroke(0.75.dp.toPx(), join = StrokeJoin.Round)
         for (q in quads) {
             val c = q % (cols - 1); val r = q / (cols - 1)
@@ -329,8 +350,28 @@ private fun Surface3D(layout: Layout, version: Int, selected: Set<Int>, live: Ro
             val p2 = at(px[c + 1], py[r + 1], z(h[a + cols + 1])); val p3 = at(px[c], py[r + 1], z(h[a + cols]))
             path.reset()
             path.moveTo(p0.x, p0.y); path.lineTo(p1.x, p1.y); path.lineTo(p2.x, p2.y); path.lineTo(p3.x, p3.y); path.close()
-            drawPath(path, heat((h[a] + h[a + 1] + h[a + cols] + h[a + cols + 1]) / 4))
-            drawPath(path, Color.Black.copy(alpha = 0.45f), style = wire)
+            val colour = heat((h[a] + h[a + 1] + h[a + cols] + h[a + cols + 1]) / 4)
+            // The table's cells are this surface's corners, so a visited one lights the quarter of
+            // each patch that meets it.
+            val corners = intArrayOf(a, a + 1, a + cols + 1, a + cols)
+            val been = if (visited == null) 4 else corners.count { visited[it] }
+            drawPath(path, if (been == 4) colour else lerp(colour, Color.Black, 0.6f))
+            if (visited != null && been in 1..3) {
+                val p = arrayOf(p0, p1, p2, p3)
+                val edges = Array(4) { (p[it] + p[(it + 1) % 4]) / 2f }
+                val centre = (edges[0] + edges[2]) / 2f
+                for (i in 0..3) if (visited[corners[i]]) {
+                    val before = edges[(i + 3) % 4]
+                    quarter.reset()
+                    quarter.moveTo(p[i].x, p[i].y); quarter.lineTo(edges[i].x, edges[i].y)
+                    quarter.lineTo(centre.x, centre.y); quarter.lineTo(before.x, before.y); quarter.close()
+                    drawPath(quarter, colour)
+                }
+                drawPath(path, Color.Black.copy(alpha = 0.45f), style = wire)
+                for (i in 0..3) if (visited[corners[i]] != visited[corners[(i + 1) % 4]]) {
+                    drawLine(VISITED, edges[i], centre, 1.5.dp.toPx(), StrokeCap.Round)
+                }
+            } else drawPath(path, Color.Black.copy(alpha = 0.45f), style = wire)
         }
 
         // Labels along the two floor edges nearest the eye, pushed outwards.

@@ -94,7 +94,7 @@ fun DiagnosticsScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     ) {
         if (!connected) {
             Text(
-                "Connect to the ECU first (Connect tab). Reading codes and learned values works " +
+                "Connect to the ECU first (Connect page). Reading codes and learned values works " +
                     "with the ignition on; the engine can be running or off.",
                 style = MaterialTheme.typography.bodyMedium,
             )

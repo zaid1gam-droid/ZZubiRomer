@@ -1,12 +1,12 @@
 # Project notes
 
-_Last updated: 2026-12-13 (0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-13 (0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 166 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.54.apk` (versionCode 54): the logger,
+and CAN. All 169 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.60.apk` (versionCode 60): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -146,7 +146,13 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.54.apk        latest installable build (0.54, 2026-12-13)
+dist/ZZubiRomerV0.60.apk        latest installable build (0.60, 2026-12-13)
+dist/ZZubiRomerV0.59.apk        0.59 (2026-12-13)
+dist/ZZubiRomerV0.58.apk        0.58 (2026-12-13)
+dist/ZZubiRomerV0.57.apk        0.57 (2026-12-13)
+dist/ZZubiRomerV0.56.apk        0.56 (2026-12-13)
+dist/ZZubiRomerV0.55.apk        0.55 (2026-12-13)
+dist/ZZubiRomerV0.54.apk        0.54 (2026-12-13)
 dist/ZZubiRomerV0.53.apk        0.53 (2026-12-13)
 dist/ZZubiRomerV0.52.apk        0.52 (2026-12-13)
 dist/ZZubiRomerV0.51.apk        0.51 (2026-12-11)
@@ -396,7 +402,18 @@ OpenPort channel setup, the same as RomRaider's:
 - **Offline** the selected gauges show with no values and can be arranged and set up. Units are now saved, by
   name (`unit_`). With Graph on (V1.2.1), graphs stay at the last sample of the last session.
 - **Share** opens the system picker in Download/ZZubiRomer, then the share sheet with read access to those files.
-- **Sideways** (`isCompact`: height under 480 dp): `CompactFrame` puts the tabs in a narrow bar on the left with
+- **0.58 (user's requests):** no bottom bar or side tabs any more. `AppMenu` (⋮, in MainActivity) has the five pages
+  with their old icons, and Skins as a second level. *Increase gauge size* (hold a gauge; `bigGauges`, ids, also in
+  profiles) gives a gauge a span of two in `GaugeGrid`, as tall as its neighbours, with the name and footer beside the
+  dial; the order doesn't change, so an odd gap is the user's to drag away. Sideways, the dashboard takes `menu` in its
+  top row and the whole width; `WideCells` shares the 88 dp the side tabs had between the same number of columns, so
+  gauges are bigger. Other pages keep a 48 dp strip. Checked on the emulator only. Manual screenshots predate this.
+- **0.59 (user's requests):** a bigger dial fills the card, with the name and one row (MIN, MAX, alarm) under it, not beside
+  it; it's only smaller where the whole gauge wouldn't fit the screen's height. Sideways, a bigger gauge has exactly
+  half the width: `HalvedCells` makes 2, 4 or 6 columns while any gauge is bigger (checked at 1080x2340, 450 dpi).
+- **0.60 (user's request):** sideways, ⋮ and the connection dot are at the right: the end of the dashboard's top row, and
+  a strip on the right edge of the other pages.
+- **Sideways before 0.58** (`isCompact`: height under 480 dp): `CompactFrame` puts the tabs in a narrow bar on the left with
   no title bar; the Dashboard header is one row; dials are sized so a whole gauge fits the height; graphs are
   two across. Tablets keep the normal layout.
 - The screen is kept on (`keepScreenOn`) only while the Dashboard tab shows.
@@ -646,7 +663,10 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   when the axis goes steadily one way, else evenly (`GraphMath.positions`). Tapping a point selects the
   same cell as in the table, so editing works. The live position is drawn in cyan. Checked on the
   emulator with AZ1N100M, upright and sideways; **the live position on a graph isn't tried in the car**.
-  The recorded trace (visited cells) is only on the table.
+  Since 0.57 (user's request, chosen from two mockups) the graphs show the recorded trace as the table does:
+  cells are the surface's corners, so a visited one lights the quarter of each patch that meets it, with a white
+  line between visited and not; the rest is dimmed. On a line, visited points get a white ring. Time spent isn't
+  shown on the graphs, and Save image is still the table.
 - **UI:** an open table fills the Diagnostics tab, so the tab bar and insets stay right (a full-screen
   dialog drew under the navigation bar). The open table is kept in `RomController.openTable`.
 - **Not done:** see the end of this file.
@@ -688,7 +708,7 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   In compare/test sessions the flash is locked, so nothing is written either way. Then it compares and
   rewrites only blocks that differ. Up to 5 reconnects × 3 resumes. A session left "erasing" without a
   verified write blocks the reset and shows "LEAVE THE IGNITION ON".
-- **Tests:** `app/src/test/java/dev/zzubiromer/flash/` (47 tests, 10 of them for reading): crypto golden values, the block
+- **Tests:** `app/src/test/java/dev/zzubiromer/flash/` (49 tests, 10 of them for reading): crypto golden values, the block
   table, kernel frames, and 25 Flasher scenarios against `SimulatedEcu` (the erase bug, the receive
   hang, AND-only flash, stuck blocks, drops before/after/mid message, power loss, unplugged cable,
   low battery, wrong ECU, forgetful journal).
@@ -708,6 +728,27 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   - Saved by `FlashController` before the run is shown as finished. `FlashProgress` is shared by both pages.
   - **Only run against `SimulatedEcu`** (10 tests, and on the emulator: the saved file was byte-identical to the
     simulated AZ1N100M). First try on the car: compare the file with EcuFlash's, and note how long it takes.
+- **First session in the car (0.54, 2026-12-13 18:30, 2014 STI, S25+):**
+  - **Works on the real ECU:** `atr 16`, the ids, login, kernel upload and start, all 16 block CRCs (login to
+    last CRC about 2 s). The user reports Compare passed too.
+  - **Test write was not really tested:** the ROM was the one in the ECU, so there was nothing to send. The locked
+    erase, transfers and commits haven't run on a real ECU. Reading the ROM hasn't been tried either.
+  - **No reset reply:** the kernel queues the reply and resets at once (`die()`), so it can be lost. 0.55 asks the
+    ECU for its CAL ID instead, up to 6 times, half a second apart. **Not confirmed in the car yet.**
+  - **Centre diff lights flashed** on the first start, gone after ignition off/on. Probably the DCCD unit noting
+    the ECU's missing CAN messages. The app now says to switch off for 10 s after every run.
+  - **Cable lost when the phone was locked** (18:34:01, just after the login): the phone no longer saw the
+    cable, it came back in about 4 s, then didn't answer `ati` until 18:37:21, also after replugging. Why it dropped
+    isn't known. Two faults found and fixed in 0.55: flashing had no foreground service (the logger has), and a
+    failed open left the USB connection and its reader thread open, which could take the next try's answers
+    (`OpenPortFlashLink.open/close`, `flashLinkClosesTheCableAfterAFailedOpen`). **Whether that cures it isn't proven.**
+  - **Battery:** 12.70 V to 12.46 V in 7 minutes with the ignition on; refused under 12.5 V. The message rounded
+    12.48 up to "12.5", now two decimals.
+  - Live trace on a 3D graph works in the car. Save image saves the table view, as from the table.
+- **Battery limits (0.56, user's decision 2026-12-13):** a read, compare or test write starts from 12.2 V
+  (`MIN_READ_VOLTS`), a write from 12.5 V (`MIN_START_VOLTS`); no block starts below 12.0 V.
+- **Results under their step (0.56, user's request):** `FlashResult(fc, mode)` sits under each step's card and
+  scrolls into view when a run starts, when its blocks appear and when it ends; `FlashLog` stays lower down.
 - **Bench to-do (before real writes go on):** see MANUAL.md. In short: `atr 16` format and long
   `att` writes on the real cable; the raw-CAN flush on a hung kernel (cable pulled mid-`22`, mid-erase,
   mid-commit); the `FF C8` reset; power cut mid-write then login without IDs; the bootloader's `B6` and

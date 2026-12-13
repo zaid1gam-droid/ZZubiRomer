@@ -1,6 +1,7 @@
 package dev.zzubiromer.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -48,6 +51,7 @@ import dev.zzubiromer.flash.FlashOutcome
 import dev.zzubiromer.flash.FlashRom
 import dev.zzubiromer.flash.Flasher
 import dev.zzubiromer.flash.Sh7058
+import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
@@ -128,13 +132,13 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
         SectionCard("Before you start") {
             Text(
                 "• Ignition ON, engine OFF. Lights, fan and radio off.\n" +
-                    "• A battery charger or support unit on the battery (not a jump pack). Nothing starts below ${Flasher.MIN_START_VOLTS} V.\n" +
+                    "• A battery charger or support unit on the battery (not a jump pack). Compare and test write need ${Flasher.MIN_READ_VOLTS} V, a write ${Flasher.MIN_START_VOLTS} V.\n" +
                     "• Phone charged, the cable firmly in, no other USB devices on the hub.\n" +
-                    "• Keep this page open until it says it's finished. The screen stays on.\n" +
+                    "• Keep this page open until it says it's finished. The screen stays on: don't lock the phone.\n" +
                     "• If anything goes wrong: LEAVE THE IGNITION ON and read what the page says.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (loggerBusy) Text("The logger is connected: disconnect it first (Connect tab). The flasher needs the cable to itself.",
+            if (loggerBusy) Text("The logger is connected: disconnect it first (Connect page). The flasher needs the cable to itself.",
                 color = Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         }
 
@@ -145,12 +149,14 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
                 "differ, then restarts the ECU. Nothing is erased or written.", style = MaterialTheme.typography.bodySmall)
             Button(enabled = canStart, onClick = { rom?.let { fc.start(it, FlashMode.COMPARE) } }, modifier = Modifier.padding(top = 8.dp)) { Text("Compare") }
         }
+        FlashResult(fc, FlashMode.COMPARE)
         SectionCard("2. Test write (nothing written)") {
             Text("Everything a write does — erase, 512-byte transfers, 4 KB CRC checks — with the kernel's flash locked, so it only " +
-                "pretends to erase and never writes. Then it checks nothing changed and restarts the ECU.", style = MaterialTheme.typography.bodySmall)
+                "pretends to erase and never writes. Only blocks that differ from the ECU are tested. Then it checks nothing changed and restarts the ECU.", style = MaterialTheme.typography.bodySmall)
             if (canStart && sums != 0) Text("Save the ROM first (Save as… corrects the checksums).", color = Danger, style = MaterialTheme.typography.bodySmall)
             Button(enabled = writable, onClick = { rom?.let { fc.start(it, FlashMode.TEST_WRITE) } }, modifier = Modifier.padding(top = 8.dp)) { Text("Test write") }
         }
+        FlashResult(fc, FlashMode.TEST_WRITE)
         SectionCard("3. Write — bench testing only") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Bench testing", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -167,7 +173,8 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
             ) { Text("Write to ECU…") }
         }
 
-        FlashProgress(fc, reading = false)
+        FlashResult(fc, FlashMode.WRITE)
+        FlashLog(fc, reading = false)
 
         SectionCard("About") {
             Text(
@@ -223,19 +230,32 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** The run going on or just finished, its blocks and its log, for the Flash and Read pages. */
+/**
+ * The run of [of] going on or just finished, and its blocks, shown under the card that starts it.
+ * Scrolls itself into view when the run starts, when the blocks appear and when it ends.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun FlashProgress(fc: FlashController, reading: Boolean) {
+internal fun FlashResult(fc: FlashController, of: FlashMode) {
     val running by fc.running.collectAsStateWithLifecycle()
     val step by fc.step.collectAsStateWithLifecycle()
     val progress by fc.progress.collectAsStateWithLifecycle()
     val blocks by fc.blocks.collectAsStateWithLifecycle()
-    val lines by fc.lines.collectAsStateWithLifecycle()
     val outcome by fc.outcome.collectAsStateWithLifecycle()
     val savedLog by fc.savedLog.collectAsStateWithLifecycle()
     val mode by fc.mode.collectAsStateWithLifecycle()
-    if ((mode == FlashMode.READ) != reading) return
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (mode != of) return
+    val view = remember { BringIntoViewRequester() }
+    // A result left from before the page was opened doesn't move the page.
+    var ranHere by remember { mutableStateOf(false) }
+    LaunchedEffect(running, blocks.isNotEmpty(), savedLog) {
+        if (running) ranHere = true
+        if (ranHere) {
+            delay(100) // laid out first
+            view.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(view)) {
         if (running || outcome != null || blocks.isNotEmpty()) SectionCard(if (running) "Working" else "Result") {
             if (running) {
                 Text(step, fontWeight = FontWeight.Bold, color = if (step.contains("IGNITION ON")) Danger else MaterialTheme.colorScheme.onSurface)
@@ -254,12 +274,19 @@ internal fun FlashProgress(fc: FlashController, reading: Boolean) {
                 null -> Unit
             }
             savedLog?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp)) }
-            if (blocks.isNotEmpty()) BlockGrid(blocks, reading)
+            if (blocks.isNotEmpty()) BlockGrid(blocks, of == FlashMode.READ)
         }
+    }
+}
 
-        if (lines.isNotEmpty()) SectionCard("Log") {
-            Text(lines.takeLast(60).joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
-        }
+/** The log of the last run, for the Read page or the Flash page. */
+@Composable
+internal fun FlashLog(fc: FlashController, reading: Boolean) {
+    val lines by fc.lines.collectAsStateWithLifecycle()
+    val mode by fc.mode.collectAsStateWithLifecycle()
+    if ((mode == FlashMode.READ) != reading || lines.isEmpty()) return
+    SectionCard("Log") {
+        Text(lines.takeLast(60).joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
     }
 }
 

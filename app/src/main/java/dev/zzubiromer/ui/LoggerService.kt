@@ -33,7 +33,8 @@ val Context.engine: LoggerEngine get() = (applicationContext as ZZubiRomerApp).e
 /**
  * Foreground service that runs while connected to the ECU. It keeps the app process and
  * the CPU awake (partial wake lock) so polling and recording continue with the screen off
- * or another app in front, and shows a notification with a Disconnect action.
+ * or another app in front, and shows a notification with a Disconnect action. It also runs during
+ * a ROM read, compare or flash, whose notification has no action: those stop from their own page.
  */
 class LoggerService : Service() {
 
@@ -89,15 +90,16 @@ class LoggerService : Service() {
 
     private fun buildNotification(): Notification {
         val e = engine
+        val flashing = e.flash.running.value
         val conn = e.conn.value
         val rec = e.recording.value
-        val title = when (conn) {
+        val title = if (flashing) "ECU ${e.flash.mode.value?.label?.lowercase(Locale.US) ?: "flash"}: leave the ignition on" else when (conn) {
             is ConnState.Connected -> "Connected to ECU ${conn.ecuId}"
             is ConnState.Connecting -> conn.step
             is ConnState.Waiting -> "Car is off: log kept open"
             else -> "ZZubiRomer"
         }
-        val text = buildString {
+        val text = if (flashing) e.flash.step.value else buildString {
             if (conn is ConnState.Waiting) append("Waiting for the ignition") else append(String.format(Locale.US, "%.1f samples/s", e.rate.value))
             if (e.fastPollActive.value) append(" · fast poll")
             if (rec != null) append(" · ● REC ${rec.rows} rows")
@@ -117,7 +119,7 @@ class LoggerService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
-            .addAction(0, "Disconnect", disconnect)
+            .apply { if (!flashing) addAction(0, "Disconnect", disconnect) }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
@@ -137,6 +139,14 @@ class LoggerService : Service() {
         fun start(context: Context, usb: Boolean) {
             val i = Intent(context, LoggerService::class.java).putExtra(EXTRA_USB, usb)
             runCatching { ContextCompat.startForegroundService(context, i) }
+        }
+
+        /**
+         * For a flash run, started from its page. A plain start, as the app is in front: one that ends at
+         * once (no cable) may stop the service before it's up, which startForegroundService doesn't allow.
+         */
+        fun startForFlash(context: Context) {
+            runCatching { context.startService(Intent(context, LoggerService::class.java).putExtra(EXTRA_USB, true)) }
         }
 
         fun stop(context: Context) {
