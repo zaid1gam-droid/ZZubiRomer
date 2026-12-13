@@ -3,6 +3,7 @@ package dev.zzubiromer.ui
 import android.app.Application
 import android.content.Context
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.PowerManager
 import dev.zzubiromer.flash.BlockCrc
 import dev.zzubiromer.flash.FileJournal
@@ -14,6 +15,9 @@ import dev.zzubiromer.flash.FlashOutcome
 import dev.zzubiromer.flash.FlashRom
 import dev.zzubiromer.flash.Flasher
 import dev.zzubiromer.flash.OpenPortFlashLink
+import dev.zzubiromer.flash.EcuType
+import dev.zzubiromer.flash.Sh7058
+import dev.zzubiromer.flash.UnlistedEcu
 import dev.zzubiromer.transport.CableException
 import dev.zzubiromer.transport.OpenPort2
 import dev.zzubiromer.transport.UsbBulkIo
@@ -87,10 +91,59 @@ class FlashController(
 
     fun clearResult() { if (!_running.value) { _outcome.value = null; _savedLog.value = null } }
 
+    /** A ROM read from the ECU: where it was saved, or why it couldn't be. The bytes are kept for Save a copy. */
+    class ReadRom(val name: String, val bytes: ByteArray, val uri: Uri?, val problem: String?, val copied: String? = null)
+
+    private val _readRom = MutableStateFlow<ReadRom?>(null)
+    val readRom: StateFlow<ReadRom?> = _readRom.asStateFlow()
+
+    private val _mode = MutableStateFlow<FlashMode?>(null)
+    /** What the run shown is or was, so the Read and Flash pages each show only their own. */
+    val mode: StateFlow<FlashMode?> = _mode.asStateFlow()
+
     fun start(rom: FlashRom, mode: FlashMode) {
-        if (_running.value) return
         val unlocked = _benchUnlocked.value && mode == FlashMode.WRITE
+        launchRun(mode, rom) { it.run(rom, mode, unlocked) }
+    }
+
+    /** Reads the ECU's ROM and saves it. [confirmed] and [ecuType]: see [Flasher.read]. */
+    fun startRead(confirmed: UnlistedEcu? = null, ecuType: (String) -> EcuType?) {
+        if (!_running.value) _readRom.value = null
+        launchRun(FlashMode.READ, null) { it.read(confirmed, ecuType) }
+    }
+
+    private fun saveReadRom(image: ByteArray, started: Date) {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(started)
+        val id = Sh7058.calId(image)?.filter { it.isLetterOrDigit() }?.ifEmpty { null } ?: "ECU"
+        val name = "${id}_read_$stamp.bin"
+        _readRom.value = try {
+            val uri = SaveReport.save(app, name, "application/octet-stream") { it.write(image) }
+            log("The ECU's ROM was saved to Download/ZZubiRomer/$name")
+            ReadRom(name, image, uri, null)
+        } catch (e: Exception) {
+            log("Couldn't save the ECU's ROM: ${e.message}")
+            ReadRom(name, image, null, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Save a copy…: the ROM just read, to a place the user picked. */
+    fun saveReadRomTo(uri: Uri) {
+        val r = _readRom.value ?: return
+        scope.launch(Dispatchers.IO) {
+            val text = try {
+                (app.contentResolver.openOutputStream(uri, "wt") ?: error("the file couldn't be opened")).use { it.write(r.bytes) }
+                "Copy saved."
+            } catch (e: Exception) {
+                "Couldn't save the copy: ${e.message}"
+            }
+            _readRom.value = ReadRom(r.name, r.bytes, r.uri, r.problem, text)
+        }
+    }
+
+    private fun launchRun(mode: FlashMode, rom: FlashRom?, run: (Flasher) -> FlashOutcome) {
+        if (_running.value) return
         _running.value = true
+        _mode.value = mode
         stopAsked = false
         _outcome.value = null
         _savedLog.value = null
@@ -98,20 +151,22 @@ class FlashController(
         _blocks.value = emptyList()
         _progress.value = null
         _step.value = "Starting…"
-        log("Flash: ${mode.label} of ${rom.name} started")
+        log("Flash: ${mode.label} of ${rom?.name ?: "the ECU's ROM"} started")
         scope.launch(Dispatchers.IO) {
             val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
             val wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zzubiromer:flash").apply { acquire(2 * 60 * 60 * 1000L) }
             val started = Date()
             val outcome = try {
                 val kernel = app.assets.open(Flasher.KERNEL_ASSET).use { it.readBytes() }
-                Flasher(::openLink, kernel, journal, listener, cancelled = { stopAsked }).run(rom, mode, unlocked)
+                run(Flasher(::openLink, kernel, journal, listener, cancelled = { stopAsked }))
             } catch (e: Exception) {
                 FlashOutcome.Failed("Unexpected error: ${e.message ?: e.javaClass.simpleName}", "Leave the ignition ON and save the log.",
                     erased = journal.session?.erasing == true, kernelRunning = false, blocks = _blocks.value, log = _lines.value)
             } finally {
                 runCatching { wake.release() }
             }
+            // Saved before anything says it's finished, so the page never shows a ROM that isn't there yet.
+            (outcome as? FlashOutcome.Done)?.image?.let { saveReadRom(it, started) }
             _outcome.value = outcome
             _interrupted.value = journal.session
             _running.value = false
@@ -144,13 +199,14 @@ class FlashController(
     }
 
     /** Every run's log goes to Download/ZZubiRomer, for a bench report or for help after a failure. */
-    private fun saveLog(mode: FlashMode, rom: FlashRom, started: Date, outcome: FlashOutcome) {
+    private fun saveLog(mode: FlashMode, rom: FlashRom?, started: Date, outcome: FlashOutcome) {
         val name = "flash_${mode.name.lowercase(Locale.US)}_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(started) + ".txt"
         val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull()
         val text = buildString {
             appendLine("ZZubiRomer $version flash log")
             appendLine("Mode: ${mode.label}")
-            appendLine("ROM: ${rom.name}  CAL ID ${rom.calId}  SHA-256 ${rom.sha256}")
+            if (rom != null) appendLine("ROM: ${rom.name}  CAL ID ${rom.calId}  SHA-256 ${rom.sha256}")
+            else _readRom.value?.let { appendLine("Saved as: ${it.name}${it.problem?.let { p -> " (NOT saved: $p)" } ?: ""}") }
             appendLine("Started: $started")
             appendLine()
             outcome.log.forEach { appendLine(it) }

@@ -10,6 +10,7 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import javax.xml.parsers.SAXParserFactory
+import kotlin.math.pow
 
 /*
  * ROM tables from a RomRaider ECU definition (ecu_defs.xml), as RomRaider's editor reads them:
@@ -50,11 +51,13 @@ enum class StorageType(val bytes: Int, val signed: Boolean, val float: Boolean) 
 /** How stored numbers become real ones: RomRaider's <scaling>. */
 class RomScaling(
     val units: String,
-    expression: String,
-    toByte: String,
-    format: String,
+    private val expression: String,
+    private val toByte: String,
+    private val format: String,
     val fine: Double?,
     val coarse: Double?,
+    /** The definition's unit and the one to show instead (see [inUnits]); null to show it as it is. */
+    private val shown: Pair<MapUnit, MapUnit>? = null,
 ) {
     private val toReal = runCatching { Expr.parse(expression) }.getOrNull()
     private val toRawExpr = runCatching { Expr.parse(toByte) }.getOrNull()
@@ -67,8 +70,40 @@ class RomScaling(
     /** Whether values can be written back (the definition gives a to_byte expression). */
     val writable: Boolean get() = toRawExpr != null
 
-    fun toReal(raw: Double): Double = toReal?.eval { if (it == "x") raw else 0.0 } ?: raw
-    fun toRaw(real: Double): Double = toRawExpr?.eval { if (it == "x") real else 0.0 } ?: real
+    fun toReal(raw: Double): Double {
+        val v = toReal?.eval { if (it == "x") raw else 0.0 } ?: raw
+        return shown?.let { (from, to) -> from.to(to, v) } ?: v
+    }
+
+    fun toRaw(real: Double): Double {
+        val v = shown?.let { (from, to) -> to.to(from, real) } ?: real
+        return toRawExpr?.eval { if (it == "x") v else 0.0 } ?: v
+    }
+
+    /** This scaling with its numbers in the unit chosen for them, or itself if there's nothing to change. */
+    fun inUnits(choice: UnitChoice): RomScaling {
+        val to = choice.target(units) ?: return this
+        val from = MapUnit.of(units) ?: return this
+        val decimals = when {
+            printf -> Regex("\\.(\\d+)").find(pattern)?.groupValues?.get(1)?.toInt() ?: 0
+            else -> pattern.substringAfter('.', "").count { it == '0' || it == '#' }
+        }
+        val k = from.factor / to.factor
+        val shownAs = when (to) {
+            MapUnit.CELSIUS, MapUnit.FAHRENHEIT -> "0.#"
+            MapUnit.BAR -> "0.00" + "0".repeat((decimals - 1).coerceIn(0, 2))
+            MapUnit.KPA -> "0.0"
+            MapUnit.PSI -> "0.00"
+            MapUnit.KMH, MapUnit.MPH -> if (decimals == 0) "0" else "0.0"
+        }
+        val step = fine ?: 1.0
+        // No step smaller than the last digit shown: pressing + should change what's on screen.
+        val least = 10.0.pow(-shownAs.substringAfter('.', "").length)
+        return RomScaling(
+            MapUnit.rename(units, to), expression, toByte, shownAs,
+            maxOf(least, niceStep(step * k)), maxOf(least, niceStep((coarse ?: (step * 10)) * k)), from to to,
+        )
+    }
 
     fun format(v: Double): String {
         if (v.isNaN()) return "—"
@@ -192,6 +227,13 @@ object RomDefinitionParser {
         })
         return roms
     }
+
+    /** The <romid> fields of the ROM whose id string is [calId], e.g. its memmodel and flashmethod; null if there's none. */
+    fun romId(open: () -> InputStream, calId: String): Map<String, String>? =
+        open().use { readIds(it) }.firstOrNull { it.id["internalidstring"].equals(calId, ignoreCase = true) }?.id
+
+    /** The car of a <romid>, e.g. "2014 EDM Impreza STI MT". */
+    fun carName(id: Map<String, String>): String = carString(id)
 
     /** Reads the tables of the ROMs at [wanted] (indices into the file's ROMs). */
     private fun readTables(input: InputStream, wanted: Set<Int>): Map<Int, RomEntry> {

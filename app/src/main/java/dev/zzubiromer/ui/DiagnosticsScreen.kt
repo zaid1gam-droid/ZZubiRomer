@@ -70,6 +70,11 @@ fun DiagnosticsScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     val flashOpen by vm.flashOpen.collectAsStateWithLifecycle()
     val flashing by vm.flash.running.collectAsStateWithLifecycle()
+    val readRomOpen by vm.readRomOpen.collectAsStateWithLifecycle()
+    if (readRomOpen) {
+        ReadRomScreen(vm, onClose = { vm.readRomOpen.value = false }, modifier = modifier)
+        return
+    }
     if (flashOpen || flashing) {
         FlashScreen(vm, onClose = { vm.flashOpen.value = false }, modifier = modifier)
         return

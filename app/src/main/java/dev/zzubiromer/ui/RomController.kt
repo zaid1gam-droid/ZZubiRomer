@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.OpenableColumns
 import dev.zzubiromer.core.rom.EcuFlashParser
+import dev.zzubiromer.core.rom.MapUnit
 import dev.zzubiromer.core.rom.RomAxis
 import dev.zzubiromer.core.rom.RomDefinition
 import dev.zzubiromer.core.rom.RomDefinitionParser
@@ -12,6 +13,7 @@ import dev.zzubiromer.core.rom.RomImage
 import dev.zzubiromer.core.rom.RomTable
 import dev.zzubiromer.core.rom.TableKind
 import dev.zzubiromer.core.rom.TableValues
+import dev.zzubiromer.core.rom.UnitChoice
 import dev.zzubiromer.core.rom.axisPosition
 import dev.zzubiromer.logger.Reading
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +94,14 @@ class RomController(
     init {
         scope.launch { expanded.collect { prefs.edit().putStringSet(EXPANDED_PREF, it).apply() } }
     }
+
+    private val _units = MutableStateFlow(UnitChoice.load(prefs.getString(UNITS_PREF, null)))
+    /** The units maps are shown in. Only the display changes: the ROM stores the same numbers. */
+    val units: StateFlow<UnitChoice> = _units.asStateFlow()
+    fun setUnits(u: UnitChoice) { _units.value = u; prefs.edit().putString(UNITS_PREF, u.save()).apply() }
+
+    /** Whether a map is shown as a graph rather than a table, kept from one map to the next. */
+    val graph = MutableStateFlow(false)
 
     private val _message = MutableStateFlow<String?>(null)
     /** The last save (or why it failed). */
@@ -210,7 +220,10 @@ class RomController(
 
     private val grids = HashMap<String, Grid>()
 
-    private fun grid(t: TableValues): Grid = grids.getOrPut(t.table.name) {
+    // By units too: the same axis in °C and °F has different numbers.
+    private fun grid(t: TableValues): Grid = grids.getOrPut(
+        listOf(t.table.name, t.table.x?.scaling?.units, t.table.y?.scaling?.units).joinToString("|"),
+    ) {
         when (t.table.kind) {
             TableKind.THREE_D -> Grid(t.table.x, t.table.y, t.table.x?.let(t::axisValues) ?: DoubleArray(0), t.table.y?.let(t::axisValues) ?: DoubleArray(0))
             TableKind.TWO_D -> Grid(t.table.y, null, t.table.y?.let(t::axisValues) ?: DoubleArray(0), DoubleArray(0))
@@ -386,6 +399,7 @@ class RomController(
         private const val FLASH_PREF = "ecuFlashDefs"
         private const val ROM_PREF = "romUri"
         private const val EXPANDED_PREF = "romExpanded"
+        private const val UNITS_PREF = "romUnits"
 
         private fun norm(u: String) = u.lowercase(Locale.US).replace("degrees", "").replace("deg", "")
             .replace("°", "").replace(" ", "").replace("(", "").replace(")", "")
@@ -394,6 +408,9 @@ class RomController(
         fun convertUnits(v: Double, from: String, to: String): Double? {
             val f = norm(from); val t = norm(to)
             if (f == t || t.isEmpty() || f.isEmpty()) return v
+            // Units with words around them, e.g. a map's "Coolant Temp (Degrees F)".
+            val a0 = MapUnit.of(from); val b0 = MapUnit.of(to)
+            if (a0 != null && b0 != null && a0.kind == b0.kind) return a0.to(b0, v)
             if (f == "f" && t == "c") return (v - 32) / 1.8
             if (f == "c" && t == "f") return v * 1.8 + 32
             val toKpa = mapOf("psi" to 6.894757, "kpa" to 1.0, "bar" to 100.0, "hpa" to 0.1, "mmhg" to 0.1333224, "inhg" to 3.386389)

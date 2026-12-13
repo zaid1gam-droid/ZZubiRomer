@@ -1,12 +1,18 @@
 package dev.zzubiromer
 
 import dev.zzubiromer.core.rom.EcuFlashParser
+import dev.zzubiromer.core.rom.MapUnit
 import dev.zzubiromer.core.rom.RomDefinitionParser
 import dev.zzubiromer.core.rom.RomImage
+import dev.zzubiromer.core.rom.RomScaling
 import dev.zzubiromer.core.rom.StorageType
 import dev.zzubiromer.core.rom.TableKind
 import dev.zzubiromer.core.rom.TableValues
+import dev.zzubiromer.core.rom.UnitChoice
 import dev.zzubiromer.core.rom.axisPosition
+import dev.zzubiromer.core.rom.hasUnits
+import dev.zzubiromer.core.rom.inUnits
+import dev.zzubiromer.ui.GraphMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -121,6 +127,84 @@ class RomTest {
         assertEquals(2.0, axisPosition(rpm, 9000.0)!!, 0.0)
         assertEquals(0.5, axisPosition(doubleArrayOf(30.0, 20.0, 10.0), 25.0)!!, 1e-9)
         assertNull(axisPosition(rpm, Double.NaN))
+    }
+
+    @Test fun mapUnitsAreFoundAndRenamed() {
+        fun renamed(u: String, to: MapUnit) = MapUnit.rename(u, to)
+        assertEquals("°C", renamed("Degrees F", MapUnit.CELSIUS))
+        assertEquals("Coolant Temp (°C)", renamed("Coolant Temp (Degrees F)", MapUnit.CELSIUS))
+        assertEquals("CoolantTemp(°C)", renamed("CoolantTemp(DegreesF)", MapUnit.CELSIUS))
+        assertEquals("°C", renamed("F", MapUnit.CELSIUS))
+        assertEquals("Target Boost (bar relative sea level)", renamed("Target Boost (psi relative sea level)", MapUnit.BAR))
+        assertEquals("kPa absolute", renamed("psi absolute", MapUnit.KPA))
+        assertEquals("bar absolute", renamed("psia", MapUnit.BAR))
+        assertEquals("bar/v", renamed("psia/v", MapUnit.BAR))
+        assertEquals("Vehicle Speed (km/h)", renamed("Vehicle Speed (MPH)", MapUnit.KMH))
+        // These only mention a unit: the number is something else.
+        listOf(
+            "Target Boost (psia) Compensation (%)", "Atmospheric Pressure (psi) Multiplier", "grams/psia", "psi/cycle", "Rev/Mile",
+            "Base Ignition Timing (degrees BTDC)", "degrees", "degrees of correction", "g/rev", "RPM", "",
+        ).forEach { assertNull(it, MapUnit.of(it)) }
+    }
+
+    @Test fun mapsInOtherUnitsShowAndStoreTheSameNumbers() {
+        val f = RomScaling("Degrees F", "(x*1.8)+32", "(x-32)/1.8", "#", 1.0, 5.0)
+        val c = f.inUnits(UnitChoice.METRIC)
+        assertEquals("°C", c.units)
+        assertEquals("176", f.format(f.toReal(80.0)))
+        assertEquals("80", c.format(c.toReal(80.0)))
+        assertEquals(80.0, c.toRaw(80.0), 1e-9)
+        val psi = RomScaling("Boost Target (psi relative sea level)", "(x-760)*.01933677", "(x/.01933677)+760", "0.00", .01, .5)
+        val bar = psi.inUnits(UnitChoice.METRIC)
+        assertEquals("20.00", psi.format(20.0))
+        assertEquals("1.379", bar.format(bar.toReal(psi.toRaw(20.0))))
+        assertEquals(psi.toRaw(20.0), bar.toRaw(20.0 * 0.06894757), 1e-6)
+        assertEquals(0.05, bar.coarse!!, 1e-12)
+        assertEquals(0.001, bar.fine!!, 1e-12) // .01 psi is less than the last digit shown
+        // Already in the unit, or nothing chosen: untouched.
+        assertTrue(psi.inUnits(UnitChoice.IMPERIAL) === psi)
+        assertTrue(psi.inUnits(UnitChoice()) === psi)
+        assertEquals(UnitChoice.METRIC, UnitChoice.load(UnitChoice.METRIC.save()))
+        assertEquals(UnitChoice(), UnitChoice.load(null))
+    }
+
+    /** Every temperature, pressure and speed in the user's ROM, there and back; skipped without it. */
+    @Test fun az1n100mKeepsItsBytesThroughOtherUnits() {
+        val rom = File("C:/Users/zaid1/Desktop/Car Stuff/2014 WRX STI VA/AZ1N100M.bin")
+        assumeTrue(rom.exists())
+        val bytes = rom.readBytes()
+        val d = RomDefinitionParser.forImage({ File("src/main/assets/ecu_defs_combined.xml").inputStream() }, bytes)!!
+        var cells = 0
+        for (t in d.tables.filter { it.kind != TableKind.SWITCH && it.scaling.writable }) {
+            val m = t.inUnits(UnitChoice.METRIC)
+            if (m.scaling === t.scaling) continue
+            val img = RomImage.load(bytes)
+            val v = TableValues(m, img); val was = TableValues(t, RomImage.load(bytes))
+            for (cy in 0 until t.sizeY) for (cx in 0 until (if (t.kind == TableKind.THREE_D) t.sizeX else 1)) {
+                val before = was.value(cx, cy)
+                if (!before.isFinite()) continue
+                v.set(cx, cy, v.value(cx, cy))
+                val after = TableValues(t, img).value(cx, cy)
+                assertEquals("${t.name} $cx,$cy", before, after, 1e-3 + kotlin.math.abs(before) * 1e-5)
+                cells++
+            }
+        }
+        println("AZ1N100M: ${d.tables.count { it.hasUnits }} tables with units to change, $cells cells checked")
+        assertTrue(cells > 0)
+    }
+
+    @Test fun graphsAreSpacedByTheirAxes() {
+        assertEquals(listOf(0f, 0.25f, 1f), GraphMath.positions(doubleArrayOf(0.0, 1000.0, 4000.0), 3).toList())
+        assertEquals(listOf(0f, 0.5f, 1f), GraphMath.positions(doubleArrayOf(0.0, 5.0, 5.0), 3).toList()) // not steady
+        assertEquals(listOf(0f, 0.5f, 1f), GraphMath.positions(null, 3).toList())
+        assertEquals(listOf(0f, 0.75f, 1f), GraphMath.positions(doubleArrayOf(40.0, 10.0, 0.0), 3).toList()) // falling
+        assertEquals(listOf(10.0, 12.0, 14.0, 16.0), GraphMath.ticks(10.5, 15.2, 4))
+        assertEquals("0.05", GraphMath.tickText(0.05, 0.01))
+        assertEquals("1200", GraphMath.tickText(1200.0, 200.0))
+        val flat = GraphMath.ticks(3.0, 3.0)
+        assertTrue(flat.first() < 3.0 && flat.last() > 3.0)
+        assertEquals(15f, GraphMath.between(floatArrayOf(0f, 10f, 20f), 1.5), 1e-6f)
+        assertEquals(listOf(0, 2, 4), GraphMath.labelled(floatArrayOf(0f, 0.1f, 0.5f, 0.9f, 1f), 0.3f))
     }
 
     @Test fun intelHexRoundTrips() {

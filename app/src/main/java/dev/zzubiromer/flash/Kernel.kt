@@ -6,7 +6,7 @@ import dev.zzubiromer.flash.SubaruCrypto.be32
  * The FastECU SH7058 CAN kernel's commands (FastECU-kernels iso_cmds.h and cmd_parser.c at
  * 686043e, as used by FastECU flash_ecu_subaru_denso_sh7058_can.cpp at 2b78301; GPL v3).
  * Every request is "BE EF <len hi> <len lo> <cmd> <args>" with len = 1 + args; a good reply is
- * "BE EF <len> <cmd | 0x40> <data>", a refusal "BE EF <len> 7F <cmd> <codeâ€¦>".
+ * "BE EF <len> <cmd | 0x40> <data>", a refusal "BE EF <len> 7F <cmd> <code…>".
  */
 object Kernel {
     /** What the kernel says it is (cmd_request_ecuid); anything else isn't ours to talk to. */
@@ -17,6 +17,7 @@ object Kernel {
 
     const val ID = 0x01
     const val CRC = 0x02
+    const val READ_AREA = 0x03
     const val PROG_VOLTAGE = 0x04
     const val MAX_MESSAGE = 0x05
     const val MAX_BLOCK = 0x06
@@ -35,6 +36,8 @@ object Kernel {
     /** Kernel ID. FastECU adds three zero bytes after it; the kernel doesn't read them, so this is a single CAN frame. */
     fun id() = frame(ID)
     fun crc(address: Int, length: Int) = frame(CRC, be32(address) + be32(length))
+    /** Reads [length] bytes of the ECU's memory (cmd_read_area: a 4-byte address and a 2-byte length). Changes nothing. */
+    fun read(address: Int, length: Int) = frame(READ_AREA, be32(address) + byteArrayOf((length ushr 8).toByte(), length.toByte()))
     fun maxMessage() = frame(MAX_MESSAGE)
     fun maxBlock() = frame(MAX_BLOCK)
     /** 0x20 unlocks erase/write; 0x21 ("test write") runs the same checks but erase and write then only pretend. */
@@ -49,7 +52,7 @@ object Kernel {
         frame(if (realWrite) COMMIT_BUFFER else VALIDATE_BUFFER, be32(address) + byteArrayOf((Sh7058.BUFFER_SIZE ushr 8).toByte(), Sh7058.BUFFER_SIZE.toByte()) + be32(crc))
 
     /**
-     * Reset: the kernel looks for FF C8 at bytes 4â€“5 of a message that doesn't start BE EF,
+     * Reset: the kernel looks for FF C8 at bytes 4–5 of a message that doesn't start BE EF,
      * answers "BE EF 00 02 FF C8" and stops feeding the watchdog, so the ECU restarts.
      */
     val RESET: ByteArray = byteArrayOf(0, 0, 0, 0, 0xFF.toByte(), 0xC8.toByte())
@@ -74,7 +77,7 @@ object Kernel {
         reply.size >= 6 && reply[0] == 0xBE.toByte() && reply[1] == 0xEF.toByte() && reply[4] == 0xFF.toByte() && reply[5] == 0xC8.toByte()
 
     internal fun hex(b: ByteArray, max: Int = 16): String =
-        b.take(max).joinToString(" ") { "%02X".format(it) } + if (b.size > max) " â€¦ (${b.size} bytes)" else ""
+        b.take(max).joinToString(" ") { "%02X".format(it) } + if (b.size > max) " … (${b.size} bytes)" else ""
 }
 
 /**
@@ -87,10 +90,11 @@ object Kernel {
  * block start. So when the cut-off message is known (the journal keeps every erase and commit
  * before it's sent), its own remaining bytes are sent, and the kernel just finishes it. Only when
  * it isn't known (a 512-byte data message, which only fills the RAM buffer) is filler sent, and
- * the filler is chosen so whatever it completes stays away from FB01â€“FB08:
+ * the filler is chosen so whatever it completes stays away from FB01–FB08:
  *  - an erase completed by it is an erase of 0x000E0000 (FB16, rewritten afterwards);
  *  - a commit completed by it writes to 0x000E0000 too, which the re-compare finds and rewrites;
  *  - a CRC request completed by it is a 4-byte CRC;
+ *  - a read completed by it reads nothing (a length of 0);
  *  - a data message completed by it only fills the buffer, which the next erase empties.
  * In compare and test-write sessions the kernel's flash is locked, so nothing at all is written.
  */

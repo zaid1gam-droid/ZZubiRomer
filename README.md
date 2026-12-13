@@ -32,7 +32,10 @@ Subarus may work but haven't been tried. See [NOTES.md](NOTES.md) for what has b
   USB-serial adapter, shown and logged alongside the ECU's values
 - **ROM editor:** open a ROM (.bin or .hex) with RomRaider's or EcuFlash's definitions, change its
   maps, and save it with the checksums corrected. A live trace shows where the engine is on a map,
-  and can record every cell it visits.
+  and can record every cell it visits. Maps can be shown as 2D or 3D graphs, in metric or
+  imperial units.
+- **Read ROM from ECU (beta):** copy the ECU's whole ROM to a file on the phone, checked block by
+  block. For SH7058 ECUs flashed over CAN. Tested against a simulator only, not yet on a car.
 - **Flash (beta):** compare a ROM with the ECU block by block, and a test write with the flash
   locked, using FastECU's SH7058 CAN kernel. Real writes are built but for bench testing only;
   flash the car with EcuFlash for now. See the manual's Flash section.

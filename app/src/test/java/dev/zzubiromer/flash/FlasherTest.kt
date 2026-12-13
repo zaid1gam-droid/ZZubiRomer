@@ -50,6 +50,154 @@ class FlasherTest {
     private fun Run.indexOfReset() = flasher.sent.indexOfFirst { it.contentEquals(Kernel.RESET) }
     private fun Run.lastCrcIndex() = flasher.sent.indexOfLast { it.size >= 5 && it[0] == 0xBE.toByte() && it[4].toInt() == Kernel.CRC }
 
+    // ---- reading the ROM ---------------------------------------------------------------
+
+    private val knowsSti = { id: String -> if (id == "AZ1N100M") EcuType(true, "2014 EDM Impreza STI") else null }
+    private fun cmd(b: ByteArray) = if (b.size >= 5 && b[0] == 0xBE.toByte() && b[1] == 0xEF.toByte()) b[4].toInt() and 0xFF else -1
+
+    /** Nothing that could change the flash was even sent. */
+    private fun Run.onlyRead() {
+        for (c in listOf(Kernel.FLASH_ENABLE, Kernel.ERASE_BLOCK, Kernel.WRITE_BUFFER, Kernel.COMMIT_BUFFER)) assertEquals(0, sentCmds(c))
+        assertFalse(ecu.flashEnabledEver)
+        assertTrue(ecu.eraseCommands.isEmpty())
+    }
+
+    @Test fun readCopiesTheWholeRomAndRestartsTheEcu() {
+        val car = rom()
+        val r = setUp(car)
+        val out = r.flasher.read(ecuType = knowsSti).done()
+        assertArrayEquals(car, out.image)
+        assertEquals(1024, r.ecu.reads.size)
+        assertTrue(out.blocks.size == 16 && out.blocks.all { it.same })
+        assertEquals(1, r.ecu.resets)
+        assertNull(r.journal.session)
+        assertArrayEquals(car, r.ecu.flash)
+        r.onlyRead()
+        // FastECU's bytes: BE EF, length 7, command 03, address, length 0x400.
+        assertArrayEquals(byteArrayOf(0xBE.toByte(), 0xEF.toByte(), 0, 7, 3, 0, 0x0E, 0x04, 0, 4, 0), Kernel.read(0x0E0400, 0x400))
+    }
+
+    @Test fun readAlwaysRefusesAnEcuListedAsAnotherType() {
+        for (confirmed in listOf(null, UnlistedEcu("AZ1N100M", "8B32783107"))) {
+            val r = setUp(rom())
+            val out = r.flasher.read(confirmed) { EcuType(false, "SH7055, flash method sti04") }.failed()
+            assertTrue(out.message, out.message.contains("SH7055"))
+            assertNull(out.unlisted)
+            assertEquals(0, r.ecu.uploads)
+            assertFalse(r.flasher.sent.any { it[0] == 0x27.toByte() })
+        }
+    }
+
+    @Test fun readOfAnUnlistedRomNeedsItsOwnConfirmation() {
+        val car = rom()
+        val r = setUp(car)
+        val out = r.flasher.read { null }.failed()
+        assertEquals(UnlistedEcu("AZ1N100M", "8B32783107"), out.unlisted)
+        assertEquals(0, r.ecu.uploads)
+        assertFalse(r.flasher.sent.any { it[0] == 0x27.toByte() })
+        // A yes given for another ECU doesn't count for this one.
+        val other = setUp(car)
+        assertNotNull(other.flasher.read(UnlistedEcu("SOMEOTHR", "8B32783107")) { null }.failed().unlisted)
+        assertEquals(0, other.ecu.uploads)
+        // Confirmed: read and checked like any other.
+        val yes = setUp(car)
+        assertArrayEquals(car, yes.flasher.read(out.unlisted) { null }.done().image)
+        assertEquals(1, yes.ecu.resets)
+        yes.onlyRead()
+    }
+
+    @Test fun readDoesNotOfferToGoOnWhenTheEcuIsSilent() {
+        // With a blank block only the bootloader runs, and it answers neither id request.
+        val r = setUp(rom())
+        Sh7058.BLOCKS[11].let { r.ecu.flash.fill(0xFF.toByte(), it.start, it.end) }
+        val out = r.flasher.read { null }.failed()
+        assertNull(out.unlisted)
+        assertTrue(out.guidance, out.guidance.contains("ignition is ON"))
+        assertEquals(0, r.ecu.uploads)
+    }
+
+    @Test fun readGetsWrongPagesAgain() {
+        val car = rom()
+        val r = setUp(car)
+        r.ecu.corruptReads += 0x21000 // right length, wrong byte: only the block's CRC shows it
+        r.ecu.shortReads += listOf(0x8000, 0x8000)
+        assertArrayEquals(car, r.flasher.read(ecuType = knowsSti).done().image)
+        assertEquals(1024 + 2 + 128, r.ecu.reads.size)
+        // A block that never comes right isn't passed off as a ROM.
+        val bad = setUp(car)
+        repeat(3) { bad.ecu.corruptReads += 0x21000 }
+        val out = bad.flasher.read(ecuType = knowsSti).failed()
+        assertTrue(out.message, out.message.contains("FB10"))
+        assertFalse(out.erased)
+    }
+
+    @Test fun readCarriesOnAfterADrop() {
+        val car = rom()
+        for (make in listOf<(SimulatedEcu, (ByteArray) -> Boolean) -> Fault>(
+            { _, m -> Fault.DropBefore(m) }, { _, m -> Fault.DropAfter(m) }, { _, m -> Fault.Cut(0, m) },
+        )) {
+            val r = setUp(car)
+            r.ecu.faults += make(r.ecu, r.ecu.nth(500) { cmd(it) == Kernel.READ_AREA })
+            assertArrayEquals(car, r.flasher.read(ecuType = knowsSti).done().image)
+            assertEquals(1, r.ecu.uploads) // the running kernel was found again
+            assertTrue("${r.ecu.reads.size}", r.ecu.reads.size <= 1026)
+            r.onlyRead()
+        }
+    }
+
+    @Test fun readKeepsTheRomIfTheCableDropsDuringTheRestart() {
+        val car = rom()
+        for (make in listOf<((ByteArray) -> Boolean) -> Fault>({ Fault.DropBefore(it) }, { Fault.DropAfter(it) })) {
+            val r = setUp(car)
+            r.ecu.faults += make { it.contentEquals(Kernel.RESET) }
+            val out = r.flasher.read(ecuType = knowsSti).done()
+            assertArrayEquals(car, out.image)
+            assertTrue(out.summary, out.summary.contains("didn't confirm the restart"))
+            assertNull(r.journal.session)
+        }
+    }
+
+    @Test fun readCanBeStoppedAndRestartsTheEcu() {
+        val car = rom()
+        val ecu = SimulatedEcu(car).also { it.kernelImage = kernelBin() }
+        val journal = MemoryJournal()
+        val out = Flasher({ ecu.connect() }, kernelBin(), journal, sleep = {}, cancelled = { ecu.reads.size >= 100 }).read(ecuType = knowsSti).failed()
+        assertEquals("Stopped.", out.message)
+        assertEquals(100, ecu.reads.size)
+        assertEquals(1, ecu.resets)
+        assertNull(journal.session)
+    }
+
+    @Test fun readNeverRestartsAnEcuThatIsPartWayThroughAWrite() {
+        // Our own unfinished write: refused outright.
+        val j = MemoryJournal().also { it.begin(FlashJournal.Session("AA", "new.bin", FlashMode.WRITE, 0, erasing = true)) }
+        val r = setUp(rom(), j)
+        val out = r.flasher.read(ecuType = knowsSti).failed()
+        assertTrue(out.erased)
+        assertTrue(out.guidance.contains("LEAVE THE IGNITION ON"))
+        assertEquals(0, r.ecu.requests)
+        assertNotNull(j.session)
+        // Another tool's kernel, with a blank block: read, but left running.
+        val car = rom().also { b -> Sh7058.BLOCKS[11].let { b.fill(0xFF.toByte(), it.start, it.end) } }
+        val ecu = SimulatedEcu(car).also { it.kernelImage = kernelBin() }
+        Flasher({ ecu.connect() }, kernelBin(), MemoryJournal(), sleep = {}, cancelled = { ecu.uploads > 0 })
+            .run(FlashRom("x.bin", car, null), FlashMode.COMPARE)
+        assertTrue(ecu.kernelRunning)
+        val read = Flasher({ ecu.connect() }, kernelBin(), MemoryJournal(), sleep = {}).read(ecuType = knowsSti).done()
+        assertArrayEquals(car, read.image)
+        assertEquals(0, ecu.resets)
+        assertTrue(read.summary, read.summary.contains("FB12"))
+    }
+
+    @Test fun onlySh7058CanEcusAreKnown() {
+        val defs = { File("src/main/assets/ecu_defs_combined.xml").inputStream() }
+        fun id(cal: String) = dev.zzubiromer.core.rom.RomDefinitionParser.romId(defs, cal)
+        assertEquals(EcuType(true, "2014 EDM Impreza STI MT"), Flasher.ecuType(id("AZ1N100M")))
+        assertEquals(false, Flasher.ecuType(id("A2ZJB10J"))?.supported) // SH7058, but flashed over K-line
+        assertEquals(false, Flasher.ecuType(id("A2ZJ500J"))?.supported) // SH7055
+        assertNull(Flasher.ecuType(id("NOSUCHID")))
+    }
+
     // ---- phase 1: compare --------------------------------------------------------------
 
     @Test fun compareShowsWhichBlocksDifferAndResets() {

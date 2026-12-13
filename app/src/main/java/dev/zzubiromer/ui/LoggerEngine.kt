@@ -21,6 +21,9 @@ import dev.zzubiromer.core.ssm.SsmKLine
 import dev.zzubiromer.core.ssm.SsmProtocol
 import dev.zzubiromer.logger.Alarm
 import dev.zzubiromer.logger.CsvLogWriter
+import dev.zzubiromer.core.rom.RomDefinitionParser
+import dev.zzubiromer.flash.EcuType
+import dev.zzubiromer.flash.Flasher
 import dev.zzubiromer.logger.external.ExternalPlugins
 import dev.zzubiromer.logger.DtcStatus
 import dev.zzubiromer.logger.DualSession
@@ -278,6 +281,22 @@ class LoggerEngine(private val app: Application) {
 
     /** The Flash page is showing (in place of the Diagnostics tab's cards). */
     val flashOpen = MutableStateFlow(false)
+
+    /** The Read ROM page is showing. */
+    val readRomOpen = MutableStateFlow(false)
+
+    /**
+     * The type of ECU a CAL ID belongs to, or null if it isn't listed, from the imported ECU
+     * definition or else the built-in one. Reads a file: call it off the main thread.
+     */
+    fun ecuType(calId: String): EcuType? {
+        val imported = prefs.getString("ecuDefUri", null)?.let { uri ->
+            runCatching {
+                RomDefinitionParser.romId({ app.contentResolver.openInputStream(Uri.parse(uri)) ?: error("Could not open the ECU definition") }, calId)
+            }.getOrNull()
+        }
+        return Flasher.ecuType(imported) ?: Flasher.ecuType(RomDefinitionParser.romId({ app.assets.open(BUILT_IN_ECU_DEFS) }, calId))
+    }
 
     /** Forget the lowest and highest values seen and the graph history. */
     fun resetData() = telemetry.reset()

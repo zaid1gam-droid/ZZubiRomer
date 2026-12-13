@@ -5,6 +5,8 @@ import java.security.MessageDigest
 
 /** What a run does. Only [WRITE] erases anything, and it is refused unless unlocked for bench testing. */
 enum class FlashMode(val label: String) {
+    /** Copies the ECU's whole ROM out, checked block by block against the kernel's CRCs. No ROM file needed. */
+    READ("Read"),
     /** Phase 1: log in, upload the kernel, CRC-compare the 16 blocks with the ROM, reset. */
     COMPARE("Compare"),
     /** Phase 2: everything a write does, with the kernel's flash locked (0x21): nothing is erased or written. */
@@ -24,10 +26,18 @@ data class BlockCrc(val block: Sh7058.Block, val ecu: Int?, val rom: Int) {
     val same: Boolean get() = ecu == rom
 }
 
+/** What the ECU definitions say about a ROM: whether its ECU is the kind the kernel is for, and the car or the other kind. */
+data class EcuType(val supported: Boolean, val text: String)
+
+/** The ids of an ECU whose ROM the definitions don't list. The user can confirm its type and read it anyway. */
+data class UnlistedEcu(val calId: String?, val ecuId: String?)
+
 sealed class FlashOutcome {
     abstract val log: List<String>
 
-    data class Done(val mode: FlashMode, val summary: String, val blocks: List<BlockCrc>, override val log: List<String>) : FlashOutcome()
+    data class Done(val mode: FlashMode, val summary: String, val blocks: List<BlockCrc>, override val log: List<String>,
+        /** The ROM read from the ECU ([FlashMode.READ] only). */
+        val image: ByteArray? = null) : FlashOutcome()
 
     data class Failed(
         val message: String,
@@ -39,6 +49,8 @@ sealed class FlashOutcome {
         val kernelRunning: Boolean,
         val blocks: List<BlockCrc>,
         override val log: List<String>,
+        /** Set when a read stopped only because the ROM isn't in the definitions. */
+        val unlisted: UnlistedEcu? = null,
     ) : FlashOutcome()
 }
 
@@ -83,7 +95,7 @@ class Flasher(
     private fun log(s: String) { logLines += s; listener.log(s) }
     private fun step(s: String) { log(s); listener.step(s) }
 
-    private class Stop(message: String, val guidance: String? = null) : Exception(message)
+    private class Stop(message: String, val guidance: String? = null, val unlisted: UnlistedEcu? = null) : Exception(message)
 
     fun run(rom: FlashRom, mode: FlashMode, realWriteUnlocked: Boolean = false): FlashOutcome {
         try {
@@ -103,19 +115,46 @@ class Flasher(
             log("An earlier write of ${journal.session?.romName} didn't finish")
         }
 
+        var baseline: List<BlockCrc>? = null
+        return attempts(mode) { link, first -> runOnce(link, rom, mode, allowLogin = first, baselineIn = baseline) { baseline = it } }
+    }
+
+    /**
+     * Reads the ECU's whole ROM. [ecuType] gives what the ECU definitions say about a CAL ID, or null
+     * if they don't list it: the kernel is only made for an SH7058 flashed over CAN. A listed ECU of
+     * another type is always refused. An unlisted one is refused with [FlashOutcome.Failed.unlisted]
+     * set, and read only if [confirmed] is that same ECU: the user said it's the right type.
+     * Nothing is erased or written, and the kernel's flash stays locked.
+     */
+    fun read(confirmed: UnlistedEcu? = null, ecuType: (String) -> EcuType?): FlashOutcome {
+        try {
+            checkKernelImage()
+        } catch (e: Stop) {
+            return failed(e.message!!, "Nothing was sent to the ECU.")
+        }
+        if (journal.session?.erasing == true) {
+            erased = true
+            return failed("An earlier write of ${journal.session?.romName} didn't finish. Finish it before reading the ECU.", guidance(FlashMode.READ))
+        }
+        log("Read: copying the ECU's ROM")
+        val copy = RomCopy()
+        return attempts(FlashMode.READ) { link, first -> readOnce(link, copy, confirmed, ecuType, allowLogin = first) }
+    }
+
+    /** Runs [body] with a connection, again after each drop, and turns what stops it into a failure. */
+    private fun attempts(mode: FlashMode, body: (FlashLink, first: Boolean) -> FlashOutcome): FlashOutcome {
         var link: FlashLink? = try {
             connect()
         } catch (e: Exception) {
             return failed("Couldn't open the cable: ${e.message}", if (erased) guidance(mode) else "Nothing was sent to the ECU.")
         }
         var tries = 0
-        var baseline: List<BlockCrc>? = null
         try {
             while (true) {
                 try {
                     if (link == null) link = connect()
                     // Logging in again after a drop could catch the bootloader half-way: only the first try logs in.
-                    return runOnce(link, rom, mode, allowLogin = tries == 0, baselineIn = baseline) { baseline = it }
+                    return body(link, tries == 0)
                 } catch (e: LinkException) {
                     log("Connection problem: ${e.message}")
                     runCatching { link?.close() }
@@ -128,7 +167,7 @@ class Flasher(
                 }
             }
         } catch (e: Stop) {
-            return failed(e.message!!, e.guidance ?: guidance(mode))
+            return failed(e.message!!, e.guidance ?: guidance(mode), e.unlisted)
         } catch (e: Kernel.Refused) {
             return failed(e.message!!, guidance(mode))
         } catch (e: Kernel.BadReply) {
@@ -189,7 +228,10 @@ class Flasher(
         }
         // From here a drop can leave the kernel waiting for half a message: note that a session is
         // running, so the next try knows to un-stick it.
-        if (journal.session == null) journal.begin(FlashJournal.Session(rom.sha256, rom.name, mode, System.currentTimeMillis()))
+        // A read or compare of something else that was left open isn't this run; an unfinished write is kept.
+        if (journal.session.let { it == null || (!it.erasing && it.romSha256 != rom.sha256) }) {
+            journal.begin(FlashJournal.Session(rom.sha256, rom.name, mode, System.currentTimeMillis()))
+        }
 
         // A kernel that was already running may have been unlocked by an earlier session.
         if (resumed && mode != FlashMode.WRITE) runCatching { flashMode(link, realWrite = false) }
@@ -266,6 +308,116 @@ class Flasher(
         return FlashOutcome.Done(mode, summary, blocks, logLines.toList())
     }
 
+    // ---- reading the ROM ------------------------------------------------------------------
+
+    /** What has been read so far, kept over a drop so it carries on where it stopped. */
+    private class RomCopy {
+        val image = ByteArray(Sh7058.ROM_SIZE)
+        val have = BooleanArray(Sh7058.ROM_SIZE / PAGE_SIZE)
+        /** Blocks whose CRC matched the kernel's. */
+        val checked = arrayOfNulls<BlockCrc>(Sh7058.BLOCKS.size)
+        /** A kernel someone else started was already running: there could be an unfinished flash. */
+        var foreignKernel = false
+    }
+
+    private fun readOnce(link: FlashLink, copy: RomCopy, confirmed: UnlistedEcu?, ecuType: (String) -> EcuType?, allowLogin: Boolean): FlashOutcome {
+        checkVoltage(link, MIN_START_VOLTS, "starting")
+        if (findKernel(link)) {
+            if (journal.session == null) copy.foreignKernel = true
+            runCatching { flashMode(link, realWrite = false) }.onFailure { log("Couldn't lock the kernel's flash: ${it.message}") }
+        } else {
+            if (!allowLogin) throw Stop(
+                if (kernelSeen) "The kernel isn't answering any more, so the read can't go on."
+                else "The connection dropped while logging in to the ECU.",
+            )
+            loginAndUpload(link, null) { calId, ecuId -> checkReadable(calId, ecuId, confirmed, ecuType) }
+        }
+        if (journal.session?.mode != FlashMode.READ) journal.begin(FlashJournal.Session("", "the ECU's ROM", FlashMode.READ, System.currentTimeMillis()))
+
+        for (b in Sh7058.BLOCKS) {
+            if (copy.checked[b.index] == null) copy.checked[b.index] = readBlock(link, b, copy)
+            showRead(copy)
+        }
+
+        val calId = Sh7058.calId(copy.image)
+        log("Read ${copy.image.size} bytes, CAL ID ${calId ?: "(none at 0x2004)"}, every block's CRC matches the ECU's")
+        val blank = blocks.filter { it.ecu == blankCrc(it.block.length) }
+        val summary = "The ECU's ROM was read and checked: all 16 blocks match."
+        if (copy.foreignKernel && blank.isNotEmpty()) {
+            // Another tool may be part-way through a write; a reset would end its kernel.
+            log("A kernel was already running and ${blank.joinToString { it.block.name }} is blank, so the ECU wasn't restarted")
+            journal.end()
+            return FlashOutcome.Done(FlashMode.READ, "$summary It wasn't restarted: another tool's kernel was running and " +
+                "${blank.joinToString { it.block.name }} is blank. If that tool was flashing, finish it first; if not, switch the ignition off for 10 seconds.",
+                blocks, logLines.toList(), copy.image)
+        }
+        // The ROM is complete: a cable pulled out during the restart mustn't lose it.
+        val restarted = try {
+            reset(link)
+        } catch (e: LinkException) {
+            log("The connection dropped during the restart: ${e.message}")
+            false
+        }
+        journal.end()
+        val end = if (restarted) "$summary The ECU was restarted."
+            else "$summary The ECU didn't confirm the restart: switch the ignition OFF for 10 seconds before starting the car."
+        step(end)
+        listener.progress(1f)
+        return FlashOutcome.Done(FlashMode.READ, end, blocks, logLines.toList(), copy.image)
+    }
+
+    private fun showRead(copy: RomCopy) {
+        blocks = Sh7058.BLOCKS.map { copy.checked[it.index] ?: BlockCrc(it, null, 0) }
+        listener.blocks(blocks)
+    }
+
+    /** Reads one block a page at a time and checks it against the kernel's CRC; a wrong one is read again. */
+    private fun readBlock(link: FlashLink, b: Sh7058.Block, copy: RomCopy): BlockCrc {
+        repeat(READ_TRIES) { t ->
+            step("Reading ${b.name} (${b.index + 1} of 16)…")
+            for (a in b.start until b.end step PAGE_SIZE) {
+                val page = a / PAGE_SIZE
+                if (copy.have[page]) continue
+                if (cancelled()) stopRead(link, copy)
+                readPage(link, a).copyInto(copy.image, a)
+                copy.have[page] = true
+                listener.progress(copy.have.count { it } / copy.have.size.toFloat())
+            }
+            val data = Kernel.data(send(link, Kernel.crc(b.start, b.length), EXTRA_LONG_MS), Kernel.CRC)
+            if (data.size < 4) throw Kernel.BadReply("Short CRC reply for ${b.name}")
+            val got = BlockCrc(b, SubaruCrypto.u32(data, 0), SubaruCrypto.crc32(copy.image, b.start, b.length))
+            log("%s  ECU CRC %08X  read %08X  %s".format(b.name, got.ecu, got.rom, if (got.same) "OK" else "WRONG"))
+            if (got.same) return got
+            copy.have.fill(false, b.start / PAGE_SIZE, b.end / PAGE_SIZE)
+            if (t < READ_TRIES - 1) log("${b.name} didn't come across right: reading it again")
+        }
+        throw Stop("${b.name} couldn't be read correctly after $READ_TRIES tries, so nothing was saved. Check the cable and its adapter.")
+    }
+
+    private fun readPage(link: FlashLink, address: Int): ByteArray {
+        var why = ""
+        repeat(READ_TRIES) {
+            try {
+                val data = Kernel.data(send(link, Kernel.read(address, PAGE_SIZE), WRITE_MS), Kernel.READ_AREA)
+                if (data.size == PAGE_SIZE) return data
+                why = "${data.size} bytes instead of $PAGE_SIZE"
+            } catch (e: Kernel.BadReply) {
+                why = e.message!!
+            }
+            log("Reading 0x%05X: %s".format(address, why))
+        }
+        throw Kernel.BadReply("The ECU's reply at 0x%05X was wrong $READ_TRIES times: %s".format(address, why))
+    }
+
+    /** Stop was pressed. Nothing was changed, so the ECU can go back to its own program, unless the kernel isn't ours. */
+    private fun stopRead(link: FlashLink, copy: RomCopy): Nothing {
+        if (copy.foreignKernel) throw Stop("Stopped.")
+        val restarted = reset(link)
+        journal.end()
+        throw Stop("Stopped.", if (restarted) "Nothing was written, and the ECU was restarted."
+            else "Nothing was written. The ECU didn't confirm the restart: switch the ignition OFF for 10 seconds before starting the car.")
+    }
+
     // ---- kernel detection and recovery -----------------------------------------------
 
     /** True if the kernel answers (after un-sticking it if a session was running). */
@@ -304,21 +456,39 @@ class Flasher(
 
     // ---- bootloader: identity, security access, kernel upload --------------------------
 
-    private fun loginAndUpload(link: FlashLink, rom: FlashRom) {
+    /** Before a read logs in: is this an ECU the kernel is for? */
+    private fun checkReadable(calId: String?, ecuId: String?, confirmed: UnlistedEcu?, ecuType: (String) -> EcuType?) {
+        if (calId == null && ecuId == null) throw Stop("The ECU didn't give its CAL ID or ECU ID. Is the ignition on?",
+            "Nothing was sent to the ECU's flash. Check the ignition is ON (engine off) and the cable is in, then try again.")
+        val type = calId?.let(ecuType)
+        if (type?.supported == true) { log("Known ECU: ${type.text}"); return }
+        if (type != null) throw Stop("The ECU's CAL ID is $calId, which the ECU definitions list as ${type.text}. This app can only read SH7058 ECUs flashed over CAN.",
+            "Nothing was sent to the ECU's flash.")
+        val ecu = UnlistedEcu(calId, ecuId)
+        if (ecu != confirmed) throw Stop(
+            if (calId == null) "The ECU (ECU ID $ecuId) didn't give its CAL ID, so the app can't tell which type it is."
+            else "The ECU's CAL ID is $calId, which isn't in the ECU definitions, so the app can't tell which type it is.",
+            "Nothing was sent to the ECU's flash. If you know it's an SH7058 flashed over CAN, press Read anyway.", ecu)
+        log("Not in the ECU definitions: reading it because the user confirmed it's an SH7058 flashed over CAN")
+    }
+
+    /** [rom] is what the ECU must match; null for a read, where [check] decides from the CAL ID and ECU ID instead. */
+    private fun loginAndUpload(link: FlashLink, rom: FlashRom?, check: (String?, String?) -> Unit = { _, _ -> }) {
         step("Reading the ECU's ids…")
-        val resuming = journal.session?.romSha256 == rom.sha256
+        val resuming = rom != null && journal.session?.romSha256 == rom.sha256
         val ecuId = obd(link, byteArrayOf(0xAA.toByte()))?.takeIf { it.size >= 9 && it[0] == 0xEA.toByte() }
             ?.let { r -> r.copyOfRange(4, 9).joinToString("") { "%02X".format(it) } }
         val calId = obd(link, byteArrayOf(0x09, 0x04))?.takeIf { it.size > 3 && it[0] == 0x49.toByte() && it[1] == 0x04.toByte() }
             ?.let { String(it, 3, it.size - 3, Charsets.ISO_8859_1).trim('\u0000', ' ', 'ÿ') }
         log("ECU ID ${ecuId ?: "(no answer)"}, CAL ID ${calId ?: "(no answer)"}")
-        if (calId != null && !calId.equals(rom.calId, ignoreCase = true)) {
+        check(calId, ecuId)
+        if (rom != null && calId != null && !calId.equals(rom.calId, ignoreCase = true)) {
             throw Stop("The ECU's CAL ID is $calId but the ROM's is ${rom.calId}. Open the ROM made for this ECU.", "Nothing was sent to the ECU's flash.")
         }
-        if (ecuId != null && rom.ecuId != null && rom.ecuId.isNotBlank() && !ecuId.equals(rom.ecuId, ignoreCase = true)) {
+        if (rom != null && ecuId != null && rom.ecuId != null && rom.ecuId.isNotBlank() && !ecuId.equals(rom.ecuId, ignoreCase = true)) {
             throw Stop("The ECU's ID is $ecuId but the ROM's definition says ${rom.ecuId}. Open the ROM made for this ECU.", "Nothing was sent to the ECU's flash.")
         }
-        if (calId == null || ecuId == null) {
+        if (rom != null && (calId == null || ecuId == null)) {
             // An ECU whose program was cut off mid-write only has its bootloader running, which
             // doesn't answer these. That's only acceptable when finishing the same ROM.
             if (!resuming) throw Stop(
@@ -463,7 +633,8 @@ class Flasher(
     private fun blankCrc(length: Int): Int = blankCrcs.getOrPut(length) { SubaruCrypto.crc32(ByteArray(length) { 0xFF.toByte() }) }
     private val blankCrcs = HashMap<Int, Int>()
 
-    private fun reset(link: FlashLink) {
+    /** Restarts the ECU; false if the kernel didn't confirm it. */
+    private fun reset(link: FlashLink): Boolean {
         step("Restarting the ECU…")
         resetSent = true
         val ok = try {
@@ -475,6 +646,7 @@ class Flasher(
         log(if (ok) "The kernel acknowledged the reset" else "No reset reply: switch the ignition off and on to restart the ECU")
         kernelSeen = false
         sleep(500)
+        return ok
     }
 
     // ---- outcome ------------------------------------------------------------------
@@ -483,22 +655,34 @@ class Flasher(
         erased -> "LEAVE THE IGNITION ON. DON'T START THE CAR. Part of the ECU's flash has been erased, so it may not start until a " +
             "write finishes. The kernel keeps running while the ignition is on: reconnect the cable (or use another phone or a " +
             "laptop with FastECU) and press Resume. Keep a battery charger connected."
-        kernelSeen -> "Leave the ignition ON for now. Nothing was ${if (mode == FlashMode.COMPARE) "written" else "erased or written"}; " +
+        kernelSeen -> "Leave the ignition ON for now. Nothing was ${if (mode == FlashMode.COMPARE || mode == FlashMode.READ) "written" else "erased or written"}; " +
             "the kernel is still running in the ECU's RAM. Press Retry, or to give up switch the ignition OFF for 10 seconds: " +
             "the ECU then starts normally."
         else -> "Nothing was written to the ECU. Leave the ignition ON and press Retry, or switch the ignition OFF for 10 seconds " +
             "and back on before trying again."
     }
 
-    private fun failed(message: String, guidance: String): FlashOutcome.Failed {
+    private fun failed(message: String, guidance: String, unlisted: UnlistedEcu? = null): FlashOutcome.Failed {
         log("FAILED: $message")
         log(guidance)
-        return FlashOutcome.Failed(message, guidance, erased, kernelSeen, blocks, logLines.toList())
+        return FlashOutcome.Failed(message, guidance, erased, kernelSeen, blocks, logLines.toList(), unlisted)
     }
 
     private fun addr3(a: Int) = byteArrayOf((a ushr 16).toByte(), (a ushr 8).toByte(), a.toByte())
 
     companion object {
+        /** The ECU type a definition's <romid> gives; null if there's none or it doesn't say. */
+        fun ecuType(romId: Map<String, String>?): EcuType? {
+            val model = romId?.get("memmodel")?.trim().orEmpty()
+            val method = romId?.get("flashmethod")?.trim().orEmpty()
+            if (romId == null || model.isEmpty() || method.isEmpty()) return null
+            return if (model.equals("SH7058", true) && method.equals("subarucan", true)) {
+                EcuType(true, dev.zzubiromer.core.rom.RomDefinitionParser.carName(romId))
+            } else {
+                EcuType(false, "$model, flash method $method")
+            }
+        }
+
         const val KERNEL_ASSET = "flash/ssmk_can_tp_sh7058.bin"
         const val KERNEL_SHA256 = "65EFD454C3B1919CEA19615F5992983E97BB9CB28C76D42F397135308D2166FE"
 
@@ -506,6 +690,11 @@ class Flasher(
         const val MIN_START_VOLTS = 12.5
         /** Checked again before each block; a little lower, as fans and lights pull it down. */
         const val MIN_BLOCK_VOLTS = 12.0
+
+        /** How much is read at a time: what FastECU uses with this kernel (read_mem). */
+        const val PAGE_SIZE = 0x400
+        /** Tries for a page with a bad reply, and for a block whose CRC is wrong. */
+        const val READ_TRIES = 3
 
         const val MAX_RESUMES = 3
         const val RECONNECT_TRIES = 5

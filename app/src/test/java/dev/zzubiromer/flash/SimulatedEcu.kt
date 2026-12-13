@@ -25,6 +25,10 @@ class SimulatedEcu(initial: ByteArray, val calId: String = "AZ1N100M", val ecuId
     /** Every erase command the kernel ran, locked or not, by block index. */
     val eraseCommands = ArrayList<Int>()
     val commits = ArrayList<Int>()
+    val reads = ArrayList<Int>()
+    /** Addresses whose reply gets a wrong byte, or loses its end: once for each time it's in the list. */
+    val corruptReads = ArrayList<Int>()
+    val shortReads = ArrayList<Int>()
     var resets = 0
     var uploads = 0
     var requests = 0
@@ -233,6 +237,14 @@ class SimulatedEcu(initial: ByteArray, val calId: String = "AZ1N100M", val ecuId
                 if (dl != 9) return refuse(cmd, 0x30)
                 val a = SubaruCrypto.u32(msg, 5); val l = SubaruCrypto.u32(msg, 9)
                 frame(byteArrayOf(0x42) + SubaruCrypto.be32(SubaruCrypto.crc32(flash, a, minOf(l, flash.size - a))))
+            }
+            Kernel.READ_AREA -> {
+                if (dl != 7) return refuse(cmd, 0x30)
+                val a = SubaruCrypto.u32(msg, 5); val l = ((msg[9].toInt() and 0xFF) shl 8) or (msg[10].toInt() and 0xFF)
+                reads += a
+                val data = flash.copyOfRange(a, a + l)
+                if (corruptReads.remove(a)) data[5] = (data[5] + 1).toByte()
+                frame(byteArrayOf(0x43) + if (shortReads.remove(a)) data.copyOf(l - 7) else data)
             }
             Kernel.MAX_MESSAGE -> frame(byteArrayOf(0x45) + SubaruCrypto.be32(Sh7058.MESSAGE_SIZE))
             Kernel.MAX_BLOCK -> frame(byteArrayOf(0x46) + SubaruCrypto.be32(Sh7058.BUFFER_SIZE))

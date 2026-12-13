@@ -30,7 +30,7 @@ but haven't been tried. The screenshots use simulated data.
 - **Don't operate the phone while driving.** Set everything up while parked, mount the phone, and
   let it record. Alarms are there so you don't have to watch the screen.
 - Logging only reads from the ECU. The one feature that changes it is **Clear codes**, which
-  resets the ECU. See [Clear codes](#clear-codes). ZZubiRomer can also compare and test-write a
+  resets the ECU. See [Clear codes](#clear-codes). ZZubiRomer can also read the ROM out of the ECU, and compare and test-write a
   ROM; real writes are for bench testing only. See [Flash (beta)](#flash-beta).
 - Alarms and warnings are an aid, not engine protection. They can be late, or missed if the
   connection drops.
@@ -433,7 +433,8 @@ doesn't need the car, and it never writes to the ECU: flash the saved file with 
 
 > Changing a ROM can damage the engine. Only change what you understand, and keep the original file.
 
-1. Copy the ROM file (`.bin` or `.hex`) to the phone, for example to `Download`.
+1. Copy the ROM file (`.bin` or `.hex`) to the phone, for example to `Download`, or get it from the car with
+   [Read ROM from ECU](#read-rom-from-ecu-beta).
 2. Press **Open ROM…** and pick it. The app finds the ROM's id in the ECU definition (the same one
    the learning values use) and lists its tables by category. It also says whether the checksums
    are right.
@@ -452,6 +453,26 @@ If the file has been moved or deleted, the app starts without it.
 **Reading a map:** the colours run from blue (lowest) through red to yellow (highest), as in
 EcuFlash. The axis names and units are above the table. **About** shows the definition's description.
 
+**Graph:** press **Graph** above a map to see it as a graph, and **Table** to go back.
+- A map with one axis is a line. A map with two axes is a 3D surface in the table's colours: drag to
+  turn it, pinch to zoom, double-tap to put it back.
+- Tap a point to select it. Its value and position show at the top, and the edit buttons work as they do
+  on the table.
+- While connected, a cyan marker shows where the engine is. The recorded trace shows on the table only.
+- A single value or a switch has no graph.
+
+| 2D map | 3D map |
+|---|---|
+| <img src="docs/images/graph-2d.jpg" width="240" alt="MAF sensor scaling as a line"> | <img src="docs/images/graph-3d.jpg" width="240" alt="Base timing as a 3D surface"> |
+
+**Units:** press **Units** above a map to choose °C or °F, bar, kPa or psi, and km/h or mph. **Metric**
+and **Imperial** set all three. The choice is for every map and is remembered. **As defined** shows what
+the definition file uses.
+- The button is there when the map has a temperature, pressure or speed. Other units, such as g/rev,
+  degrees of timing and air/fuel ratio, stay as they are.
+- Only what's shown changes. You type and step values in the unit shown, and the ROM stores the same
+  numbers as before.
+
 **Changing values:**
 - Tap a cell to select it. To select a block, tap one corner, then long-press the opposite corner.
 - **+** and **−** change the selection by the definition's fine and coarse steps. If a step is
@@ -462,7 +483,7 @@ EcuFlash. The axis names and units are above the table. **About** shows the defi
 - Switches show their states: tap one to choose it.
 
 **Holding the phone sideways:** the map gets the whole screen. The tabs are hidden until **‹ Back**.
-The axis names move into **About**, the trace switch joins the title row, and the edit buttons stand
+The axis names and **Units** move into **About**, the trace switch joins the title row, and the edit buttons stand
 in a column beside the map once a cell is selected. **Done** clears the selection and gives the map
 back its full width.
 
@@ -502,6 +523,39 @@ and so on).
 
 The MerpMod categories you see in EcuFlash are empty for a stock ROM: their tables only get an
 address in a MerpMod-patched ROM's own XML.
+
+### Read ROM from ECU (beta)
+
+Copies the whole ROM (1 MB) out of the car and saves it on the phone, like EcuFlash's **Read from
+ECU**. Nothing in the ECU's flash is erased or written. No ROM file is needed first.
+
+> **Status: tested against a simulator only, not yet on a car.** The first time, compare the file with
+> one read by EcuFlash if you have it.
+
+It's for SH7058 ECUs flashed over CAN, such as the 2014 EDM STI. The app looks up the ECU's CAL ID in the
+ECU definitions first:
+- **Listed as that kind:** it goes ahead.
+- **Listed as another kind:** it stops. This app can't read those.
+- **Not listed** (an unusual ROM, or a tune that changed the CAL ID): it stops and shows **Read anyway…**. Only use it
+  if you know the ECU is an SH7058 flashed over CAN. Another kind should refuse the login, but it could hang until
+  the ignition is switched off for 10 seconds. The maps of a ROM like this don't show in the editor until you
+  add a definition for it.
+
+An ECU whose tune has locked the login can't be read.
+
+1. Ignition ON, engine OFF, lights, fan and radio off. A battery charger is best: it doesn't start below 12.5 V.
+2. Disconnect the logger (Connect tab).
+3. **Diagnostics** → ROM editor → **Read from ECU…** → **Read ROM**. Keep the page open until it finishes.
+   Each of the 16 blocks turns green once its CRC matches the ECU's own.
+4. Wait until it says the ECU was restarted before starting the engine. If it says the restart wasn't
+   confirmed, switch the ignition off for 10 seconds first.
+
+The file is saved as `Download/ZZubiRomer/<CAL ID>_read_<date>_<time>.bin`. **Open in editor** opens it, and
+**Save a copy…** puts another copy where you choose. Keep the first one you read as a backup of what was in the car.
+
+A block that comes across wrong is read again, up to 3 times. If it still doesn't match, nothing is
+saved. After a cable drop the app reconnects and carries on where it stopped. **Stop at a safe point**
+ends the read and restarts the ECU.
 
 ### Flash (beta)
 
@@ -694,6 +748,8 @@ Everything is saved in the phone's `Download/ZZubiRomer` folder.
 | `romraiderDTC_yyyyMMdd-HHmmss.csv` | Trouble codes |
 | `romraiderLTV_yyyyMMdd-HHmmss.png` | Learning values, as a picture |
 | `romraiderLTV_yyyyMMdd-HHmmss.csv` | Learning values, for Excel |
+| `<CAL ID>_read_yyyyMMdd_HHmmss.bin` | A ROM read from the ECU |
+| `flash_<mode>_yyyyMMdd_HHmmss.txt` | The log of a ROM read, compare or test write |
 | `performance/zzubiromerSlip_yyyyMMdd-HHmmss.png` and `.csv` | A time slip, and its readings |
 | `performance/zzubiromerDyno_yyyyMMdd-HHmmss.png` and `.csv` | A dyno sheet, and its readings |
 | `performance/zzubiromerPull_yyyyMMdd-HHmmss.csv` | The readings of a pull, saved with **Save readings** |

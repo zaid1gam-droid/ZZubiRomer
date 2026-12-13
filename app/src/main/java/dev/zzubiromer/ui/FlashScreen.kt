@@ -51,7 +51,7 @@ import dev.zzubiromer.flash.Sh7058
 import java.text.DateFormat
 import java.util.Date
 
-private val Danger = Color(0xFFC62828)
+internal val Danger = Color(0xFFC62828)
 
 /** The Flash page: compare, test write and (bench only) write the ROM open in the ROM editor. */
 @Composable
@@ -61,13 +61,7 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
     val version by vm.rom.version.collectAsStateWithLifecycle()
     val conn by vm.conn.collectAsStateWithLifecycle()
     val running by fc.running.collectAsStateWithLifecycle()
-    val step by fc.step.collectAsStateWithLifecycle()
-    val progress by fc.progress.collectAsStateWithLifecycle()
-    val blocks by fc.blocks.collectAsStateWithLifecycle()
-    val lines by fc.lines.collectAsStateWithLifecycle()
-    val outcome by fc.outcome.collectAsStateWithLifecycle()
     val interrupted by fc.interrupted.collectAsStateWithLifecycle()
-    val savedLog by fc.savedLog.collectAsStateWithLifecycle()
     val bench by fc.benchUnlocked.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { fc.opened() }
@@ -173,30 +167,7 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
             ) { Text("Write to ECU…") }
         }
 
-        if (running || outcome != null || blocks.isNotEmpty()) SectionCard(if (running) "Working" else "Result") {
-            if (running) {
-                Text(step, fontWeight = FontWeight.Bold, color = if (step.contains("IGNITION ON")) Danger else MaterialTheme.colorScheme.onSurface)
-                val p = progress
-                if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                OutlinedButton(onClick = { fc.stop() }, modifier = Modifier.padding(top = 8.dp)) { Text("Stop at a safe point") }
-            }
-            when (val o = outcome) {
-                is FlashOutcome.Done -> Text(o.summary, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
-                is FlashOutcome.Failed -> {
-                    Text(o.message, color = Danger, fontWeight = FontWeight.Bold)
-                    Text(o.guidance, fontWeight = if (o.erased) FontWeight.Bold else FontWeight.Normal,
-                        color = if (o.erased) Danger else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
-                }
-                null -> Unit
-            }
-            savedLog?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp)) }
-            if (blocks.isNotEmpty()) BlockGrid(blocks)
-        }
-
-        if (lines.isNotEmpty()) SectionCard("Log") {
-            Text(lines.takeLast(60).joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
-        }
+        FlashProgress(fc, reading = false)
 
         SectionCard("About") {
             Text(
@@ -252,9 +223,49 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
     }
 }
 
+/** The run going on or just finished, its blocks and its log, for the Flash and Read pages. */
+@Composable
+internal fun FlashProgress(fc: FlashController, reading: Boolean) {
+    val running by fc.running.collectAsStateWithLifecycle()
+    val step by fc.step.collectAsStateWithLifecycle()
+    val progress by fc.progress.collectAsStateWithLifecycle()
+    val blocks by fc.blocks.collectAsStateWithLifecycle()
+    val lines by fc.lines.collectAsStateWithLifecycle()
+    val outcome by fc.outcome.collectAsStateWithLifecycle()
+    val savedLog by fc.savedLog.collectAsStateWithLifecycle()
+    val mode by fc.mode.collectAsStateWithLifecycle()
+    if ((mode == FlashMode.READ) != reading) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (running || outcome != null || blocks.isNotEmpty()) SectionCard(if (running) "Working" else "Result") {
+            if (running) {
+                Text(step, fontWeight = FontWeight.Bold, color = if (step.contains("IGNITION ON")) Danger else MaterialTheme.colorScheme.onSurface)
+                val p = progress
+                if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                OutlinedButton(onClick = { fc.stop() }, modifier = Modifier.padding(top = 8.dp)) { Text("Stop at a safe point") }
+            }
+            when (val o = outcome) {
+                is FlashOutcome.Done -> Text(o.summary, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
+                is FlashOutcome.Failed -> {
+                    Text(o.message, color = Danger, fontWeight = FontWeight.Bold)
+                    Text(o.guidance, fontWeight = if (o.erased) FontWeight.Bold else FontWeight.Normal,
+                        color = if (o.erased) Danger else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+                }
+                null -> Unit
+            }
+            savedLog?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp)) }
+            if (blocks.isNotEmpty()) BlockGrid(blocks, reading)
+        }
+
+        if (lines.isNotEmpty()) SectionCard("Log") {
+            Text(lines.takeLast(60).joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
+        }
+    }
+}
+
 /** The 16 blocks: grey not read, green same as the ROM, amber different; FB01–FB08 marked as locked. */
 @Composable
-private fun BlockGrid(blocks: List<BlockCrc>) {
+private fun BlockGrid(blocks: List<BlockCrc>, reading: Boolean) {
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (row in blocks.chunked(8)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -274,7 +285,7 @@ private fun BlockGrid(blocks: List<BlockCrc>) {
                 }
             }
         }
-        Text("Green: same as the ROM. Amber: different. Outlined: FB01–FB08, never erased.",
+        Text(if (reading) "Green: read, and its CRC matches the ECU's." else "Green: same as the ROM. Amber: different. Outlined: FB01–FB08, never erased.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         Spacer(Modifier.height(2.dp))
     }

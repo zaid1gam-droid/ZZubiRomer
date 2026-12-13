@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2026-12-11 (0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-13 (0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 152 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.51.apk` (versionCode 51): the logger,
-the ROM editor and ECU flashing (compare and test write; real writes are for bench testing only,
+and CAN. All 166 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.54.apk` (versionCode 54): the logger,
+the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
 
@@ -139,14 +139,17 @@ app/src/main/java/dev/zzubiromer/
   ui/          LoggerEngine (app-wide state), LoggerService (foreground service),
                MainActivity, Theme (skins), Screens (Connect, Parameters),
                DashboardScreen, GraphView, DiagnosticsScreen, ExternalSensors (runs the Plugins),
-               RomController + RomScreens (ROM editor and map trace)
+               RomController + RomScreens (ROM editor and map trace), MapGraph (2D and 3D graphs)
 app/src/main/assets/            logger_STD_EN_v370.xml, ecu_defs_combined.xml
 app/src/main/res/drawable-nodpi/logo_*.png
 app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and the small
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.51.apk        latest installable build (0.51, 2026-12-11)
+dist/ZZubiRomerV0.54.apk        latest installable build (0.54, 2026-12-13)
+dist/ZZubiRomerV0.53.apk        0.53 (2026-12-13)
+dist/ZZubiRomerV0.52.apk        0.52 (2026-12-13)
+dist/ZZubiRomerV0.51.apk        0.51 (2026-12-11)
 dist/ZZubiRomerV0.50.apk        0.50; this copy was rebuilt with the wideband change before the
                                 version went up: the APK on the GitHub 0.50 release is the real 0.50
 ```
@@ -627,6 +630,23 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   map E32 to P200. Readings are converted to the axis's units where it knows how (°F/°C and
   pressures). `axisPosition` gives a fractional index, clamped at the ends. The recorded trace counts
   readings per nearest cell in the controller, so it keeps recording on other tabs.
+- **Map units (0.52, 2026-12-13, user's request; `core/rom/MapUnits.kt`):** °C/°F, bar/kPa/psi and
+  km/h/mph, one choice per kind for every map, saved as `romUnits`. Not chosen = as the definition has
+  it, which is the default. `RomTable.inUnits` gives a copy of the table whose `RomScaling`s convert
+  after `expression` and before `to_byte`, so cells, axes, steps, Set…, the trace and its picture all
+  follow and the stored bytes don't change. A units text counts only if the unit is at its end or in
+  the last brackets: "Target Boost (psia) Compensation (%)" and "Atmospheric Pressure (psi) Multiplier"
+  aren't converted. Every temperature in the bundled definitions is an absolute one; a temperature
+  *difference* would be converted wrongly. Checked on AZ1N100M: 80 tables have such units, and 327
+  cells read in metric and written back keep their values. This also fixed the live position on axes
+  named like "Coolant Temp (Degrees F)" when the logger reads °C: it wasn't converted before.
+- **Map graphs (0.52, 2026-12-13, user's request; `ui/MapGraph.kt`):** Graph/Table on an open map
+  (`RomController.graph`, kept between maps, not saved). 2D: a line. 3D: a surface on a Canvas
+  (orthographic, cells drawn far to near), in the table's heat colours. Breakpoints are spaced by value
+  when the axis goes steadily one way, else evenly (`GraphMath.positions`). Tapping a point selects the
+  same cell as in the table, so editing works. The live position is drawn in cyan. Checked on the
+  emulator with AZ1N100M, upright and sideways; **the live position on a graph isn't tried in the car**.
+  The recorded trace (visited cells) is only on the table.
 - **UI:** an open table fills the Diagnostics tab, so the tab bar and insets stay right (a full-screen
   dialog drew under the navigation bar). The open table is kept in `RomController.openTable`.
 - **Not done:** see the end of this file.
@@ -668,10 +688,26 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   In compare/test sessions the flash is locked, so nothing is written either way. Then it compares and
   rewrites only blocks that differ. Up to 5 reconnects × 3 resumes. A session left "erasing" without a
   verified write blocks the reset and shows "LEAVE THE IGNITION ON".
-- **Tests:** `app/src/test/java/dev/zzubiromer/flash/` (37 tests): crypto golden values, the block
+- **Tests:** `app/src/test/java/dev/zzubiromer/flash/` (47 tests, 10 of them for reading): crypto golden values, the block
   table, kernel frames, and 25 Flasher scenarios against `SimulatedEcu` (the erase bug, the receive
   hang, AND-only flash, stuck blocks, drops before/after/mid message, power loss, unplugged cable,
-  low battery, wrong ECU, forgetful journal). 149 tests in all pass.
+  low battery, wrong ECU, forgetful journal).
+- **Read ROM from ECU (0.53, 2026-12-13, user's request; `Flasher.read`, `ui/ReadRomScreen.kt`):** login and
+  kernel upload as for Compare, then the kernel's command **03** (`cmd_read_area`, checked in its source:
+  4-byte address, 2-byte length; reply `43` + data), 0x400 bytes at a time like FastECU's `read_mem`. It never
+  sends `20`, `22`, `24` or `25`.
+  - Each block is checked against the kernel's CRC (FastECU doesn't) and read again if it's wrong, 3 tries;
+    a ROM that isn't fully checked is never returned or saved. Pages already read are kept over a drop.
+  - No ROM to compare ids with, so the CAL ID is looked up in the ECU definition (imported, else built-in):
+    memmodel SH7058 and flashmethod subarucan goes ahead (`Flasher.ecuType`), another type is always refused.
+  - **Read anyway (0.54, user's request, as EcuFlash needs no definition to read):** a CAL ID that isn't listed stops
+    before the login with `Failed.unlisted` (its CAL ID and ECU ID). The page offers **Read anyway…** with a
+    checkbox, and that yes only counts for the same two ids. An ECU that gives neither id isn't offered it.
+  - Refused while the journal holds an unfinished write. If another tool's kernel is running and a block is
+    blank, the ROM is read but the ECU isn't restarted.
+  - Saved by `FlashController` before the run is shown as finished. `FlashProgress` is shared by both pages.
+  - **Only run against `SimulatedEcu`** (10 tests, and on the emulator: the saved file was byte-identical to the
+    simulated AZ1N100M). First try on the car: compare the file with EcuFlash's, and note how long it takes.
 - **Bench to-do (before real writes go on):** see MANUAL.md. In short: `atr 16` format and long
   `att` writes on the real cable; the raw-CAN flush on a hung kernel (cable pulled mid-`22`, mid-erase,
   mid-commit); the `FF C8` reset; power cut mid-write then login without IDs; the bootloader's `B6` and

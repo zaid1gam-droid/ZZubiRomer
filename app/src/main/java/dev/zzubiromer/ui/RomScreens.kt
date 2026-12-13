@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -66,10 +68,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zzubiromer.core.rom.MapUnit
 import dev.zzubiromer.core.rom.RomAxis
 import dev.zzubiromer.core.rom.RomTable
 import dev.zzubiromer.core.rom.TableKind
 import dev.zzubiromer.core.rom.TableValues
+import dev.zzubiromer.core.rom.UnitChoice
+import dev.zzubiromer.core.rom.UnitKind
+import dev.zzubiromer.core.rom.hasUnits
+import dev.zzubiromer.core.rom.inUnits
 import java.util.Locale
 
 /** The ROM editor's card on the Diagnostics tab. */
@@ -90,7 +97,7 @@ fun RomCard(vm: LoggerEngine) {
     SectionCard("ROM editor") {
         Text(
             "Open a ROM file (.bin or .hex) to see and change its maps, as in RomRaider and EcuFlash. " +
-                "Save as… corrects the checksums. Flash… compares the ROM with the ECU or test-writes it (beta); " +
+                "Save as… corrects the checksums. Read from ECU… copies the ROM out of the car (beta). Flash… compares the ROM with the ECU or test-writes it (beta); " +
                 "real writes are for bench testing only, so flash the car with EcuFlash for now.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
@@ -128,7 +135,10 @@ fun RomCard(vm: LoggerEngine) {
                 TextButton(onClick = { rom.close() }) { Text("Close") }
             }
         }
-        if (loaded != null) OutlinedButton(onClick = { vm.flashOpen.value = true }) { Text("Flash…") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.readRomOpen.value = true }) { Text("Read from ECU…") }
+            if (loaded != null) OutlinedButton(onClick = { vm.flashOpen.value = true }) { Text("Flash…") }
+        }
         when (val s = state) {
             RomController.State.Empty -> Unit
             is RomController.State.Loading -> {
@@ -214,7 +224,7 @@ private fun shape(t: RomTable) = when (t.kind) {
 }
 
 /** How the cells of a table are laid out on screen: columns along one axis, rows down the other. */
-private class Layout(val t: TableValues) {
+internal class Layout(val t: TableValues) {
     val table = t.table
     val colAxis: RomAxis? = when (table.kind) { TableKind.THREE_D -> table.x; TableKind.TWO_D -> table.y; else -> null }
     val rowAxis: RomAxis? = if (table.kind == TableKind.THREE_D) table.y else null
@@ -226,13 +236,20 @@ private class Layout(val t: TableValues) {
 
 /** A table, shown in place of the Diagnostics tab's cards until Back. */
 @Composable
-fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, stored: RomTable, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val rom = vm.rom
     val version by rom.version.collectAsStateWithLifecycle()
+    val units by rom.units.collectAsStateWithLifecycle()
+    val graphOn by rom.graph.collectAsStateWithLifecycle()
+    // The table as the definition has it, in the units chosen.
+    val table = remember(stored, units) { stored.inUnits(units) }
     val values = remember(table, s) { TableValues(table, s.image) }
     val layout = remember(values) { Layout(values) }
-    var selected by remember(table) { mutableStateOf(setOf<Int>()) }
-    var anchor by remember(table) { mutableStateOf<Int?>(null) }
+    val graphable = GraphMath.graphable(table)
+    val asGraph = graphOn && graphable
+    var selected by remember(stored) { mutableStateOf(setOf<Int>()) }
+    var anchor by remember(stored) { mutableStateOf<Int?>(null) }
+    var pickUnits by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<String?>(null) } // "set" or "percent"
 
@@ -257,7 +274,10 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, on
     val traceable = rom.traceable(table) && table.kind != TableKind.SWITCH
     val grid = @Composable { m: Modifier ->
         Box(m) {
-            MapGrid(vm, layout, version, selected,
+            if (asGraph) MapGraph(vm, layout, version, selected,
+                onTap = { i -> selected = if (selected == setOf(i)) emptySet() else setOf(i); anchor = i },
+                onClear = { selected = emptySet() },
+            ) else MapGrid(vm, layout, version, selected,
                 onTap = { i -> selected = if (selected == setOf(i)) emptySet() else setOf(i); anchor = i },
                 onLong = { i ->
                     val a = anchor ?: i
@@ -275,6 +295,7 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, on
                 Text(table.name, style = MaterialTheme.typography.titleSmall, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (traceable) TraceSwitches(vm, values, compact = true)
+                if (graphable) TextButton(onClick = { rom.graph.value = !graphOn }) { Text(if (asGraph) "Table" else "Graph") }
                 TextButton(onClick = { about = true }) { Text("About") }
             }
             if (table.kind == TableKind.SWITCH) {
@@ -299,7 +320,11 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, on
                 Text(table.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (table.description.isNotBlank()) TextButton(onClick = { about = true }) { Text("About") }
             }
-            Text(axes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(axes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.weight(1f))
+                if (stored.hasUnits) TextButton(onClick = { pickUnits = true }) { Text("Units") }
+                if (graphable) TextButton(onClick = { rom.graph.value = !graphOn }) { Text(if (asGraph) "Table" else "Graph") }
+            }
             if (table.kind == TableKind.SWITCH) {
                 SwitchEditor(values, version) { rom.edited() }
                 return@Column
@@ -312,7 +337,7 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, on
             }
             Spacer(Modifier.height(6.dp))
             grid(Modifier.weight(1f))
-            EditBar(values, layout, selected, version,
+            EditBar(values, layout, selected, version, asGraph,
                 onChange = { rom.edited() },
                 onAsk = { ask = it },
                 onClear = { selected = emptySet() },
@@ -330,7 +355,9 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, on
             }
         },
         confirmButton = { TextButton(onClick = { about = false }) { Text("Close") } },
+        dismissButton = if (stored.hasUnits) ({ TextButton(onClick = { about = false; pickUnits = true }) { Text("Units") } }) else null,
     )
+    if (pickUnits) UnitsDialog(units, onChange = rom::setUnits, onClose = { pickUnits = false })
     ask?.let { kind ->
         NumberDialog(
             title = if (kind == "set") "Set ${selected.size} cell(s) to" else "Change ${selected.size} cell(s) by %",
@@ -346,6 +373,35 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, table: RomTable, on
             },
         )
     }
+}
+
+/** Which units maps are shown in, for all of them. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun UnitsDialog(units: UnitChoice, onChange: (UnitChoice) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Map units") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("For every map. Only what's shown changes: the ROM keeps the same numbers.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(onClick = { onChange(UnitChoice.METRIC) }) { Text("Metric") }
+                    OutlinedButton(onClick = { onChange(UnitChoice.IMPERIAL) }) { Text("Imperial") }
+                }
+                UnitKind.entries.forEach { kind ->
+                    Text(kind.title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(units.units[kind] == null, onClick = { onChange(units.with(kind, null)) }, label = { Text("As defined") })
+                        MapUnit.entries.filter { it.kind == kind }.forEach { u ->
+                            FilterChip(units.units[kind] == u, onClick = { onChange(units.with(kind, u)) }, label = { Text(u.label) })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 private fun unitsOf(a: RomAxis) = a.scaling.units.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
@@ -411,8 +467,13 @@ private fun LiveLine(vm: LoggerEngine, values: TableValues, compact: Boolean) {
             }
             else -> {
                 val ecu = table.logParam?.let { now[it] }?.takeIf { !it.value.isNaN() }
+                // In the map's unit where it's a temperature, pressure or speed.
+                val ecuText = ecu?.let { r ->
+                    val from = MapUnit.of(r.units); val to = MapUnit.of(table.scaling.units)
+                    if (from != null && to != null && from.kind == to.kind) "${table.scaling.format(from.to(to, r.value))} ${to.label}" else "${r.text} ${r.units}"
+                }
                 Text(
-                    "Now: ${live.text}" + (ecu?.let { " · ECU's value ${it.text} ${it.units}" } ?: ""),
+                    "Now: ${live.text}" + (ecuText?.let { " · ECU's value $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -550,20 +611,22 @@ private fun BoxScope.TraceOverlay(vm: LoggerEngine, layout: Layout, cellW: Dp) {
 private val LIVE = Color(0xFF00E5FF)
 
 /** EcuFlash's colours: low values blue, through red, to yellow for the highest. */
-private fun heat(t: Float): Color {
+internal fun heat(t: Float): Color {
     val low = Color(0xFF3A56E8); val mid = Color(0xFFD9483B); val high = Color(0xFFF6D743)
     return if (t < 0.5f) lerp(low, mid, t * 2) else lerp(mid, high, (t - 0.5f) * 2)
 }
 
 @Composable
 private fun EditBar(
-    values: TableValues, layout: Layout, selected: Set<Int>, version: Int,
+    values: TableValues, layout: Layout, selected: Set<Int>, version: Int, asGraph: Boolean,
     onChange: () -> Unit, onAsk: (String) -> Unit, onClear: () -> Unit,
 ) {
     val table = values.table
     if (selected.isEmpty()) {
         Text(
-            if (table.scaling.writable) "Tap a cell to change it; tap one corner then long-press the other to pick a block."
+            if (asGraph) (if (table.kind == TableKind.THREE_D) "Drag to turn it, pinch to zoom, double-tap to reset. " else "") +
+                "Tap a point to " + (if (table.scaling.writable) "change it." else "see its value.")
+            else if (table.scaling.writable) "Tap a cell to change it; tap one corner then long-press the other to pick a block."
             else "This table can't be changed (the definition doesn't say how to store values).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
@@ -652,7 +715,7 @@ private fun EditColumn(
     }
 }
 
-private fun num(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(Locale.US, "%s", v).trimEnd('0')
+private fun num(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toBigDecimal().stripTrailingZeros().toPlainString()
 
 @Composable
 private fun NumberDialog(title: String, onDone: (Double?) -> Unit) {
