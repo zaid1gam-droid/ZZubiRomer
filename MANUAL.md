@@ -78,8 +78,10 @@ next to RR Logger and starts with default settings. Load your old profile with *
 **Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Diagnostics** and
 **Performance**. **Skins** is below them. Or **swipe left or right** to go to the next or previous page. With the
 phone upright, the page's icon and name are under the logo. Swiping doesn't change the page while a ROM map,
-**Flash…** or **Read from ECU…** is open, or when you drag on a graph. Some pictures in this manual are from before 0.58 and still show the
-pages along the bottom or the left edge.
+**Flash…** or **Read from ECU…** is open, or when you drag on a graph. Two pictures in this manual (tiles and
+Performance) are from before 0.58 and still show the pages along the bottom.
+
+<img src="docs/images/menu.jpg" width="280" alt="The menu open, with the five pages and Skins">
 
 ## 5. Connect page
 
@@ -124,6 +126,8 @@ RomRaider. See [Recording with the rear defogger](#recording-with-the-rear-defog
   the rows recorded.
 
 ### Plugins
+
+<img src="docs/images/plugins.jpg" width="280" alt="Plugins card with the list open">
 
 Wideband controllers and gauges, read alongside the ECU, as in RomRaider's **Plugins** menu. They
 connect through a USB-to-serial adapter (Prolific, FTDI, CH340, CP210x), not through the OpenPort.
@@ -223,7 +227,7 @@ many parameters means about half the samples per second for each.
 
 ## 7. Dashboard page
 
-| Dials | Tiles | Night |
+| Dials, the first one enlarged | Tiles | Night |
 |---|---|---|
 | <img src="docs/images/dials.jpg" width="240" alt="Dials"> | <img src="docs/images/tiles.jpg" width="240" alt="Tiles"> | <img src="docs/images/night.jpg" width="240" alt="Night mode"> |
 
@@ -242,7 +246,9 @@ shows both rates.
 
 **Holding the phone sideways**
 
-<img src="docs/images/sideways.jpg" width="560" alt="Dashboard held sideways">
+<img src="docs/images/sideways.jpg" width="560" alt="Dashboard held sideways, with two enlarged gauges">
+
+<img src="docs/images/graph-sideways.jpg" width="560" alt="Combined graph held sideways">
 
 The logo is left out and the gauges or graphs use the whole width. **⋮** and a dot showing the connection
 are at the top right. The other pages keep them in a narrow strip on the right. Graphs sit two across, and a combined graph has its names beside
@@ -283,7 +289,9 @@ pages, the phone's normal screen timeout applies; logging carries on with the sc
 
 ## 8. Alarms and warnings
 
-<img src="docs/images/alarm.png" width="280" alt="Alarm window">
+| A gauge's settings | An alarm going off |
+|---|---|
+| <img src="docs/images/alarm.jpg" width="240" alt="A gauge's settings window"> | <img src="docs/images/alarm-on.jpg" width="240" alt="A gauge highlighted red by its alarm"> |
 
 ### Setting an alarm
 
@@ -477,9 +485,9 @@ EcuFlash. The axis names and units are above the table. **About** shows the defi
   table and in the saved picture.
 - A single value or a switch has no graph.
 
-| 2D map | 3D map |
-|---|---|
-| <img src="docs/images/graph-2d.jpg" width="240" alt="MAF sensor scaling as a line"> | <img src="docs/images/graph-3d.jpg" width="240" alt="Base timing as a 3D surface"> |
+| 2D map | 3D map | 3D map with a recorded trace |
+|---|---|---|
+| <img src="docs/images/graph-2d.jpg" width="240" alt="MAF sensor scaling as a line"> | <img src="docs/images/graph-3d.jpg" width="240" alt="Open-loop fuel map as a 3D surface"> | <img src="docs/images/graph-3d-trace.jpg" width="240" alt="Visited areas bright, the rest dimmed"> |
 
 **Units:** press **Units** above a map to choose °C or °F, bar, kPa or psi, and km/h or mph. **Metric**
 and **Imperial** set all three. The choice is for every map and is remembered. **As defined** shows what
@@ -525,6 +533,9 @@ value the ECU took from the map.
   spent there. The heading gives the ROM, the axes, when it was saved and how many samples it holds.
   It's available once the trace has some cells.
 
+  <img src="docs/images/trace-image.jpg" width="560" alt="A saved trace picture, with the share of time in each cell">
+
+
 **Definitions:** the tables come from RomRaider's ecu_defs.xml (the one set under Learning values)
 unless you pick EcuFlash's:
 1. Copy the files from EcuFlash's `rommetadata` folder on your computer to the phone: your ROM's file
@@ -546,8 +557,9 @@ address in a MerpMod-patched ROM's own XML.
 Copies the whole ROM (1 MB) out of the car and saves it on the phone, like EcuFlash's **Read from
 ECU**. Nothing in the ECU's flash is erased or written. No ROM file is needed first.
 
-> **Status: the login and block check work on a 2014 STI, but a whole read has only been tested against a simulator.** The first time, compare the file with
-> one read by EcuFlash if you have it.
+> **Status: works on a 2014 STI since 0.62.** The whole ROM was read in about a minute, and Compare then matched all 16 blocks.
+> Versions up to 0.61 stopped at the first page ("1080 bytes instead of 1024"). No other car has been tried. After your first read,
+> open the saved file and run **Compare** to check it.
 
 It's for SH7058 ECUs flashed over CAN, such as the 2014 EDM STI. The app looks up the ECU's CAL ID in the
 ECU definitions first:
@@ -580,7 +592,7 @@ ends the read and restarts the ECU.
 Open a ROM in the ROM editor and press **Flash…**. It uses FastECU's "subarucan" method and its SH7058 CAN kernel, so it's
 for CAN-flashed SH7058 ECUs such as the 2014 EDM STI.
 
-> **Status: compare and test write only.** Real writes have been tested against a simulator but never
+> **Status: compare and test write only.** Both have passed on a 2014 STI (0.61, three blocks). Real writes have been tested against a simulator but never
 > on an ECU. Until the [bench tests](#bench-tests-before-real-writes) have passed, flash the car with
 > EcuFlash on a laptop.
 
@@ -607,6 +619,10 @@ app says the OpenPort isn't answering, unplug both ends of the cable for 5 secon
 Switch the ignition OFF for 10 seconds before starting the engine. While the app talks to the ECU, the ECU doesn't
 send its usual messages to the car's other control units, and they can keep a warning on (on a 2014 STI the
 centre diff lights flashed until the ignition was switched off and on).
+
+| Compare: all the same | Compare: three blocks differ | Test write |
+|---|---|---|
+| <img src="docs/images/compare.jpg" width="240" alt="Compare result: all 16 blocks match"> | <img src="docs/images/compare-differs.jpg" width="240" alt="Compare result: three blocks differ"> | <img src="docs/images/test-write.jpg" width="240" alt="Test write passed"> |
 
 **1. Compare (read only).** Logs in to the ECU's bootloader, uploads FastECU's kernel into the ECU's
 RAM, asks it for a CRC of each of the 16 flash blocks and compares them with the ROM. The grid shows

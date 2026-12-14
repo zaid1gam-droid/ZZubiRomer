@@ -39,6 +39,8 @@ class OpenPortStreamParserTest {
  * turns att writes into K-line / CAN replies in the cable's packet format.
  */
 private class FakeOpenPort(private val ecu: (channel: Int, msg: ByteArray) -> ByteArray) : BulkIo {
+    var canChunk = 70
+    var idInEnd = false
     val commands: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val incoming = LinkedBlockingQueue<ByteArray>()
 
@@ -64,8 +66,9 @@ private class FakeOpenPort(private val ecu: (channel: Int, msg: ByteArray) -> By
                     val ts = ByteArray(4)
                     incoming += pkt(0x36, 0x10, ts + payload.copyOfRange(0, 4)) // tx done
                     incoming += pkt(0x36, 0x80, ts + reply.copyOfRange(0, 4)) // rx start
-                    incoming += pkt(0x36, 0x00, ts + reply)
-                    incoming += pkt(0x36, 0x40, ts)
+                    // A long reply comes in several packets, each with the CAN id again, as the real cable sends it.
+                    for (part in reply.drop(4).chunked(canChunk)) incoming += pkt(0x36, 0x00, ts + reply.copyOfRange(0, 4) + part.toByteArray())
+                    incoming += pkt(0x36, 0x40, if (idInEnd) ts + reply.copyOfRange(0, 4) else ts)
                 }
             }
             else -> text("aro")
@@ -112,6 +115,24 @@ class OpenPortLinkTest {
             assertEquals(silentTo, 1, closed)
         }
     }
+
+    /** Reading the ROM in the car gave 1080 bytes for 1024: the CAN id is repeated in every packet. */
+    @Test fun longCanReplyLosesTheRepeatedIds() {
+        val id = Hex.parseBytes("0x000007E8")
+        // Page data that holds the id itself must survive.
+        val page = ByteArray(1024) { (it * 7).toByte() }
+        for (at in listOf(100, 333, 700)) id.copyInto(page, at)
+        val reply = byteArrayOf(0xBE.toByte(), 0xEF.toByte(), 4, 1, 0x43) + page
+        for (chunk in listOf(7, 64, 70, 73, 74, 240)) for (end in listOf(false, true)) {
+            val fake = FakeOpenPort { _, _ -> id + reply }.apply { canChunk = chunk; idInEnd = end }
+            val link = dev.zzubiromer.flash.OpenPortFlashLink(OpenPort2(fake))
+            link.open()
+            val got = link.request(dev.zzubiromer.flash.Kernel.read(0, 1024), 2000)
+            org.junit.Assert.assertArrayEquals("packets of $chunk", page, dev.zzubiromer.flash.Kernel.data(got, dev.zzubiromer.flash.Kernel.READ_AREA))
+            link.close()
+        }
+    }
+
     @Test fun kLineExchange() {
         val fake = FakeOpenPort { _, _ ->
             val r = byteArrayOf(0x80.toByte(), 0xF0.toByte(), 0x10, 0x03, 0xE8.toByte(), 0x2E, 0xE0.toByte(), 0)

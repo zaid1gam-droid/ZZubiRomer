@@ -1,12 +1,12 @@
 # Project notes
 
-_Last updated: 2026-12-13 (0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-14 (0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 169 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.61.apk` (versionCode 61): the logger,
+and CAN. All 169 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.62.apk` (versionCode 62): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -106,7 +106,7 @@ version numbers.
 
 ## User manual
 
-`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), except `alarm.png` (emulator, old RomRaider banner; still to retake). The trace picture is cropped to hide a volume pop-up. Update it whenever a
+`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), retaken on 2026-12-14 (0.61/0.62) except `tiles` and `performance` (old layout; still to retake). The trace picture is cropped to hide a volume pop-up. Update it whenever a
 screen or its wording changes.
 
 ## Building
@@ -146,7 +146,8 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.61.apk        latest installable build (0.61, 2026-12-14)
+dist/ZZubiRomerV0.62.apk        latest installable build (0.62, 2026-12-14)
+dist/ZZubiRomerV0.61.apk        0.61 (2026-12-14)
 dist/ZZubiRomerV0.60.apk        0.60 (2026-12-13)
 dist/ZZubiRomerV0.59.apk        0.59 (2026-12-13)
 dist/ZZubiRomerV0.58.apk        0.58 (2026-12-13)
@@ -418,7 +419,8 @@ OpenPort channel setup, the same as RomRaider's:
   kept after a restart), the row under the dials fitting, and a profile saved and loaded. Live values in the car: still to test.
 - **0.61 (user's requests):** `Pages` (a HorizontalPager) to swipe between pages, off while a ROM map, Flash or Read is open
   on Diagnostics; the live graphs and held gauges take their own drags. `PageName` under the logo when upright.
-  `KeepScreenOn` counts who wants the screen on, as two pages exist during a swipe. Checked on the emulator only.
+  `KeepScreenOn` counts who wants the screen on, as two pages exist during a swipe.
+  **Works on the user's phone (2026-12-14):** swiping both ways up, none on the Flash page, graphs and held gauges keep their drags.
 - **Sideways before 0.58** (`isCompact`: height under 480 dp): `CompactFrame` puts the tabs in a narrow bar on the left with
   no title bar; the Dashboard header is one row; dials are sized so a whole gauge fits the height; graphs are
   two across. Tablets keep the normal layout.
@@ -732,7 +734,7 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   - Refused while the journal holds an unfinished write. If another tool's kernel is running and a block is
     blank, the ROM is read but the ECU isn't restarted.
   - Saved by `FlashController` before the run is shown as finished. `FlashProgress` is shared by both pages.
-  - **Only run against `SimulatedEcu`** (10 tests, and on the emulator: the saved file was byte-identical to the
+  - **Works in the car since 0.62** (below). Before that only against `SimulatedEcu` (10 tests, and on the emulator: the saved file was byte-identical to the
     simulated AZ1N100M). First try on the car: compare the file with EcuFlash's, and note how long it takes.
 - **First session in the car (0.54, 2026-12-13 18:30, 2014 STI, S25+):**
   - **Works on the real ECU:** `atr 16`, the ids, login, kernel upload and start, all 16 block CRCs (login to
@@ -751,6 +753,19 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   - **Battery:** 12.70 V to 12.46 V in 7 minutes with the ignition on; refused under 12.5 V. The message rounded
     12.48 up to "12.5", now two decimals.
   - Live trace on a 3D graph works in the car. Save image saves the table view, as from the table.
+- **Second session in the car (0.61, 2026-12-14 20:01, no charger, 11.87 to 12.37 V):**
+  - **Compare passed** with a changed ROM: FB10, FB15 and FB16 differ. **Test write passed** on those three: locked erase, transfers,
+    buffer checks, and every block's CRC unchanged afterwards. The restart check (0.55) also works on the real ECU.
+  - **Read ROM failed** on the first page, 3 of 3 tries, twice: 1080 bytes for 1024. The OpenPort sends a long reply in
+    several packets and repeats the 4-byte CAN id in each; only the first was dropped (14 x 4 = 56 extra). FastECU's
+    J2534_linux.cpp drops them all. **Fixed in 0.62** in `OpenPort2CanLink.exchange` (`longCanReplyLosesTheRepeatedIds`);
+    short replies, so compare and test write, were never affected. A logger reply over CAN long enough to be split
+    would have been too. A wrong page now logs the packet sizes. **Proven in the car, next line.**
+  - Live trace on the 3D graph and the enlarged gauges work with live data.
+- **Third session in the car (0.62, 2026-12-14 21:20):** **the whole ROM was read** and saved, every block's CRC right first time,
+  in under about a minute (start to the next run: 64 s). **Compare with the saved file: all 16 blocks the same.** The first read
+  began with two rounds of filler frames because the 0.61 reads had left a session in the journal: harmless, the login followed.
+  Starts at 12.05 and 12.16 V were refused, as they should be. Not compared with a file read by EcuFlash.
 - **Battery limits (0.56, user's decision 2026-12-13):** a read, compare or test write starts from 12.2 V
   (`MIN_READ_VOLTS`), a write from 12.5 V (`MIN_START_VOLTS`); no block starts below 12.0 V.
 - **Results under their step (0.56, user's request):** `FlashResult(fc, mode)` sits under each step's card and
@@ -778,16 +793,14 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
 - Profiles: header `ZZubiRomer profile 1`, extension `.zzprofile`. RR Logger profiles
   (`RRLogger profile 1`, `.rrprofile`) still open with **Browse**; `ProfileTest` covers it.
 - Artwork: see "Look". The default skin is labelled "Default" instead of "Default (RomRaider)".
-- **Manual screenshots:** retaken from the phone on 2026-12-11, apart from `alarm.png`, which still
-  shows the RomRaider LOGGER banner.
+- **Manual screenshots:** see "Manual" above for which are still from before 0.58.
 
 ## Licence and sharing
 
 - **GitHub:** RR Logger was a private repository (started 2026-11-29). ZZubiRomer starts a new
   repository with fresh history (no old commits, so no old author email or RomRaider artwork in it),
   created and published by the user with GitHub Desktop. `.gitignore` leaves out the APK (`dist/`),
-  signing keys, car logs and `local.properties`. Published by the user on 2026-12-11. Still to do: retake
-  `alarm.png` (old logo) and check the Subaru skins carry no Subaru badge artwork.
+  signing keys, car logs and `local.properties`. Published by the user on 2026-12-11. Still to do: check the Subaru skins carry no Subaru badge artwork.
 
 - GPL v3 since 2026-12-09 (user's decision), before that GPL v2. The port is derived from RomRaider
   and bundles its definition files; RomRaider is "GPL v2 or any later version", which allows taking

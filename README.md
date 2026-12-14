@@ -35,7 +35,7 @@ Subarus may work but haven't been tried. See [NOTES.md](NOTES.md) for what has b
   and can record every cell it visits. Maps can be shown as 2D or 3D graphs, in metric or
   imperial units.
 - **Read ROM from ECU (beta):** copy the ECU's whole ROM to a file on the phone, checked block by
-  block. For SH7058 ECUs flashed over CAN. Login and compare work on a 2014 STI; reading has only been tested against a simulator.
+  block. For SH7058 ECUs flashed over CAN. Works on a 2014 STI (since 0.62).
 - **Flash (beta):** compare a ROM with the ECU block by block, and a test write with the flash
   locked, using FastECU's SH7058 CAN kernel. Real writes are built but for bench testing only;
   flash the car with EcuFlash for now. See the manual's Flash section.

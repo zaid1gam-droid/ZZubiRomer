@@ -129,6 +129,8 @@ class OpenPort2KLineLink(private val op: OpenPort2, private val module: ModuleDe
  */
 class OpenPort2CanLink(private val op: OpenPort2, private val module: ModuleDef) : EcuLink {
     override val description = "OpenPort 2.0 CAN (ISO15765)"
+    /** The size of each packet the last reply came in, for the flash log when one is wrong. */
+    val packets = ArrayList<Int>()
     private val channel = OP.PROTOCOL_ISO15765
     private var filterId = -1
     private var connected = false
@@ -155,6 +157,7 @@ class OpenPort2CanLink(private val op: OpenPort2, private val module: ModuleDef)
 
     override fun exchange(request: ByteArray, timeoutMs: Long): ByteArray {
         op.clearData(P.ISO15765)
+        packets.clear()
         op.writeMsg(channel, OP.TX_ISO15765_FRAME_PAD, request)
         val expectId = pad4(module.address)
         var msg = ByteArray(0)
@@ -168,9 +171,15 @@ class OpenPort2CanLink(private val op: OpenPort2, private val module: ModuleDef)
             val pkt = op.pollData(P.ISO15765, left) ?: continue
             if (pkt.channel != P.ISO15765) continue
             // CAN packet bodies start with a 4-byte timestamp.
-            val payload = if (pkt.body.size > 4) pkt.body.copyOfRange(4, pkt.body.size) else ByteArray(0)
+            var payload = if (pkt.body.size > 4) pkt.body.copyOfRange(4, pkt.body.size) else ByteArray(0)
+            packets += pkt.body.size
+            // A long reply comes in several packets and the cable repeats the CAN id in each (FastECU
+            // J2534_linux.cpp does the same; seen in the car 2026-12-14 as 56 extra bytes in a 1 KB read).
+            if (msg.isNotEmpty() && payload.size >= 4 && payload.copyOfRange(0, 4).contentEquals(expectId)) {
+                payload = payload.copyOfRange(4, payload.size)
+            }
             when (pkt.type) {
-                P.NORM_MSG_START_IND -> msg = ByteArray(0)
+                P.NORM_MSG_START_IND -> { msg = ByteArray(0); packets.clear() }
                 P.NORM_MSG -> msg += payload
                 P.RX_MSG_END_IND, P.EXT_ADDR_MSG_END_IND -> {
                     msg += payload

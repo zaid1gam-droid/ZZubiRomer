@@ -18,6 +18,9 @@ interface FlashLink : Closeable {
      */
     fun request(payload: ByteArray, timeoutMs: Long): ByteArray
 
+    /** How the last reply arrived from the cable, for the log when it was wrong. */
+    fun replyShape(): String = ""
+
     /** Battery voltage at the OBD socket, in volts. */
     fun batteryVolts(): Double
 
@@ -49,6 +52,8 @@ class OpenPortFlashLink(private val op: OpenPort2) : FlashLink {
         val reply = link.exchange(TESTER + payload, timeoutMs)
         return reply.copyOfRange(4, reply.size)
     }
+
+    override fun replyShape(): String = can?.packets?.let { " (cable packets: ${it.joinToString(" ")})" } ?: ""
 
     override fun batteryVolts(): Double = op.batteryMillivolts() / 1000.0
 

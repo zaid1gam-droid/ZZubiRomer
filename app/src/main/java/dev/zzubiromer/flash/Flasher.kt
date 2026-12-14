@@ -404,7 +404,7 @@ class Flasher(
             } catch (e: Kernel.BadReply) {
                 why = e.message!!
             }
-            log("Reading 0x%05X: %s".format(address, why))
+            log("Reading 0x%05X: %s".format(address, why) + link.replyShape())
         }
         throw Kernel.BadReply("The ECU's reply at 0x%05X was wrong $READ_TRIES times: %s".format(address, why))
     }
