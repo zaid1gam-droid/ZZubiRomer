@@ -58,8 +58,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -258,11 +256,7 @@ fun MapView(vm: LoggerEngine, s: RomController.State.Loaded, stored: RomTable, o
     val conn by vm.conn.collectAsStateWithLifecycle()
     val tracingName by rom.tracing.collectAsStateWithLifecycle()
     val awake = conn is ConnState.Connected || conn is ConnState.Waiting || tracingName != null
-    val view = LocalView.current
-    DisposableEffect(view, awake) {
-        view.keepScreenOn = awake
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(awake)
     // Phone held sideways: the height is precious, so the axis line goes into About, the trace
     // controls join the title row, and the edit buttons stand in a column beside the map.
     val compact = isCompact()

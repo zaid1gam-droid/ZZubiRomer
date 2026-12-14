@@ -52,10 +52,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +68,15 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import kotlinx.coroutines.launch
 import dev.zzubiromer.R
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -160,6 +167,23 @@ private fun AppMenu(vm: LoggerEngine, tab: Int, onTab: (Int) -> Unit, night: Boo
         }
     }
 }
+
+/** Under the logo: which page this is. */
+@Composable
+private fun PageName(tab: Tab, night: Boolean, bar: Color) {
+    val ink = if (night) Color(0xFFD9822B) else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().background(bar).padding(start = 18.dp, end = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(tab.icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Text(
+            tab.title, style = MaterialTheme.typography.titleMedium, color = ink,
+            modifier = Modifier.padding(start = 10.dp).semantics { heading() },
+        )
+    }
+}
+
 /** The installed version, e.g. "1.4.4". */
 @Composable
 private fun appVersion(): String {
@@ -179,23 +203,46 @@ private fun Screen(vm: LoggerEngine, tab: Int, m: Modifier, menu: @Composable ()
 }
 
 /**
+ * The pages side by side, to swipe between. Not while a ROM map, or reading or flashing, is open on
+ * Diagnostics: a sideways drag belongs to the map there, and shouldn't leave a run.
+ */
+@Composable
+private fun Pages(vm: LoggerEngine, pager: PagerState, m: Modifier = Modifier, page: @Composable (Int) -> Unit) {
+    val flash by vm.flashOpen.collectAsStateWithLifecycle()
+    val read by vm.readRomOpen.collectAsStateWithLifecycle()
+    val held = Tab.entries[pager.currentPage] == Tab.DIAG && (flash || read || mapOpen(vm))
+    // The keyboard goes with the page it was for.
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pager.currentPage) { focus.clearFocus() }
+    HorizontalPager(pager, m.fillMaxSize(), userScrollEnabled = !held, verticalAlignment = Alignment.Top) { page(it) }
+}
+
+/** Whether a map of the open ROM is showing on Diagnostics. */
+@Composable
+private fun mapOpen(vm: LoggerEngine): Boolean {
+    val name by vm.rom.openTable.collectAsStateWithLifecycle()
+    val rom by vm.rom.state.collectAsStateWithLifecycle()
+    return (rom as? RomController.State.Loaded)?.def?.tables?.any { it.name == name } == true
+}
+
+/**
  * For a phone held sideways: no title bar to take up height. The dashboard has the menu in its own
  * top row, so its gauges get the whole width; the other pages have it in a narrow strip on the right.
  */
 @Composable
-private fun CompactFrame(vm: LoggerEngine, tab: Int, onTab: (Int) -> Unit, night: Boolean, barColor: Color) {
+private fun CompactFrame(vm: LoggerEngine, pager: PagerState, onTab: (Int) -> Unit, night: Boolean, barColor: Color) {
     val conn by vm.conn.collectAsStateWithLifecycle()
     // An open ROM map gets the whole width; its Back button returns to the strip.
-    val mapOpen by vm.rom.openTable.collectAsStateWithLifecycle()
-    val romState by vm.rom.state.collectAsStateWithLifecycle()
-    val onMap = Tab.entries[tab] == Tab.DIAG &&
-        (romState as? RomController.State.Loaded)?.def?.tables?.any { it.name == mapOpen } == true
-    val onDash = Tab.entries[tab] == Tab.DASH
+    val mapOpen = mapOpen(vm)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        Row(
-            Modifier.fillMaxSize().then(if (night) Modifier.background(Color.Black) else Modifier)
+        Pages(
+            vm, pager,
+            Modifier.then(if (night) Modifier.background(Color.Black) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
+        ) { tab ->
+            val onMap = Tab.entries[tab] == Tab.DIAG && mapOpen
+            val onDash = Tab.entries[tab] == Tab.DASH
+            Row(Modifier.fillMaxSize()) {
             Screen(vm, tab, Modifier.weight(1f).fillMaxHeight()) {
                 ConnDot(conn)
                 AppMenu(vm, tab, onTab, night)
@@ -208,13 +255,18 @@ private fun CompactFrame(vm: LoggerEngine, tab: Int, onTab: (Int) -> Unit, night
                 ConnDot(conn)
                 Text("V${appVersion()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
             }
+            }
         }
     }
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(vm: LoggerEngine) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pager = rememberPagerState { Tab.entries.size }
+    val tab = pager.currentPage
+    val scope = rememberCoroutineScope()
+    val goTo: (Int) -> Unit = { scope.launch { pager.scrollToPage(it) } }
     val conn by vm.conn.collectAsStateWithLifecycle()
     val skin = LocalSkin.current
     val nightMode by vm.night.collectAsStateWithLifecycle()
@@ -233,7 +285,7 @@ private fun App(vm: LoggerEngine) {
     }
     SkinBackground(skin) {
     if (isCompact()) {
-        CompactFrame(vm, tab, { tab = it }, night, barColor)
+        CompactFrame(vm, pager, goTo, night, barColor)
         return@SkinBackground
     }
     Scaffold(
@@ -270,15 +322,15 @@ private fun App(vm: LoggerEngine) {
                     },
                     actions = {
                         ConnBadge(conn)
-                        AppMenu(vm, tab, { tab = it }, night)
+                        AppMenu(vm, tab, goTo, night)
                     },
                 )
+                PageName(Tab.entries[tab], night, if (sky != null) Color.Transparent else barColor)
                 if (!night) SkinStripes(skin)
             }
         },
     ) { padding ->
-        val m = Modifier.padding(padding)
-        Screen(vm, tab, m)
+        Pages(vm, pager, Modifier.padding(padding)) { Screen(vm, it, Modifier) }
     }
     }
 }

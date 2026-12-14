@@ -29,7 +29,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,11 +70,7 @@ fun FlashScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Modi
     // Leaving the page mid-flash would hide what's happening: Back does nothing until it ends.
     BackHandler { if (!running) onClose() }
     // The screen stays on while flashing (a wake lock keeps the CPU going too).
-    val view = LocalView.current
-    DisposableEffect(running) {
-        view.keepScreenOn = running
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(running)
 
     val loaded = romState as? RomController.State.Loaded
     @Suppress("UNUSED_EXPRESSION") version

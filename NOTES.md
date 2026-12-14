@@ -1,12 +1,12 @@
 # Project notes
 
-_Last updated: 2026-12-13 (0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-13 (0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 169 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.60.apk` (versionCode 60): the logger,
+and CAN. All 169 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.61.apk` (versionCode 61): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -146,7 +146,8 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.60.apk        latest installable build (0.60, 2026-12-13)
+dist/ZZubiRomerV0.61.apk        latest installable build (0.61, 2026-12-14)
+dist/ZZubiRomerV0.60.apk        0.60 (2026-12-13)
 dist/ZZubiRomerV0.59.apk        0.59 (2026-12-13)
 dist/ZZubiRomerV0.58.apk        0.58 (2026-12-13)
 dist/ZZubiRomerV0.57.apk        0.57 (2026-12-13)
@@ -413,6 +414,11 @@ OpenPort channel setup, the same as RomRaider's:
   half the width: `HalvedCells` makes 2, 4 or 6 columns while any gauge is bigger (checked at 1080x2340, 450 dpi).
 - **0.60 (user's request):** sideways, ⋮ and the connection dot are at the right: the end of the dashboard's top row, and
   a strip on the right edge of the other pages.
+- **0.60 on the user's phone, not in the car (2026-12-13): all passed.** The menu both ways up, enlarged gauges (dragged, and
+  kept after a restart), the row under the dials fitting, and a profile saved and loaded. Live values in the car: still to test.
+- **0.61 (user's requests):** `Pages` (a HorizontalPager) to swipe between pages, off while a ROM map, Flash or Read is open
+  on Diagnostics; the live graphs and held gauges take their own drags. `PageName` under the logo when upright.
+  `KeepScreenOn` counts who wants the screen on, as two pages exist during a swipe. Checked on the emulator only.
 - **Sideways before 0.58** (`isCompact`: height under 480 dp): `CompactFrame` puts the tabs in a narrow bar on the left with
   no title bar; the Dashboard header is one row; dials are sized so a whole gauge fits the height; graphs are
   two across. Tablets keep the normal layout.

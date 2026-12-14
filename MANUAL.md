@@ -76,7 +76,9 @@ next to RR Logger and starts with default settings. Load your old profile with *
 6. When you're done, press **Disconnect** on the Connect page before unplugging the cable.
 
 **Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Diagnostics** and
-**Performance**. **Skins** is below them. Some pictures in this manual are from before 0.58 and still show the
+**Performance**. **Skins** is below them. Or **swipe left or right** to go to the next or previous page. With the
+phone upright, the page's icon and name are under the logo. Swiping doesn't change the page while a ROM map,
+**Flash…** or **Read from ECU…** is open, or when you drag on a graph. Some pictures in this manual are from before 0.58 and still show the
 pages along the bottom or the left edge.
 
 ## 5. Connect page

@@ -82,7 +82,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -151,11 +150,7 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
     val bigGauges by vm.bigGauges.collectAsStateWithLifecycle()
 
     // Keep the screen on while the dashboard is showing (e.g. in the car).
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(true)
     // Night mode: turn the screen brightness right down while the dashboard is open.
     val activity = LocalContext.current as? Activity
     DisposableEffect(night) {
