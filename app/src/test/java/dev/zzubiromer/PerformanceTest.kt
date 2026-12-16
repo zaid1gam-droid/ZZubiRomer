@@ -186,3 +186,13 @@ class PerformanceTest {
         assertEquals(raw.peakKw * sae.correction, sae.peakKw, 1.5)
     }
 }
+
+class PerfCsvTest {
+    /** The seconds table names its A/F source, as the per-rpm table does (the user couldn't tell it was the plugin's). */
+    @Test fun readingsNameTheirAfrSource() {
+        val s = listOf(dev.zzubiromer.logger.DynoSample(1.0, 3000.0, 50.0, 100.0, afr = 12.5))
+        val csv = dev.zzubiromer.ui.PerfCsv.readings(s, pedal = true, afrSource = "Innovate Wideband AFR")
+        org.junit.Assert.assertTrue(csv, csv.contains("Air kPa,AFR (Innovate Wideband AFR),Boost psi"))
+        org.junit.Assert.assertTrue(dev.zzubiromer.ui.PerfCsv.readings(s, pedal = true).contains("AFR (" + dev.zzubiromer.logger.DynoResult.FRONT_SENSOR + ")"))
+    }
+}

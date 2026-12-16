@@ -18,7 +18,7 @@ import java.util.Locale
 class CsvLogWriter(context: Context, private val columns: List<Pair<String, String>>) : Closeable {
     private val resolver = context.contentResolver
     val uri: Uri
-    val fileName: String = "romraiderlog_" +
+    val fileName: String = "zzubiromerLog_" +
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".csv"
     private val out: BufferedWriter
     private var flushedMs = 0L

@@ -14,6 +14,7 @@ import dev.zzubiromer.R
 import dev.zzubiromer.logger.DragResult
 import dev.zzubiromer.logger.DynoCalc
 import dev.zzubiromer.logger.DynoResult
+import dev.zzubiromer.logger.DynoRun
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -236,4 +237,117 @@ object PerfSheets {
         c.drawText(foot, (w - q.measureText(foot)) / 2, h - 34f, q)
         return bmp
     }
-}
+
+    // ---- compare sheet ---------------------------------------------------------------------------
+
+    /**
+     * Saved pulls on one chart, oldest first in [runs]: power red and torque blue as on the sheet, a
+     * line style for each pull (the newest solid), and the average, if any, as a wide pale band.
+     */
+    fun compare(context: Context, runs: List<DynoRun>, average: DynoRun?, metric: Boolean): Bitmap {
+        val all = runs + listOfNotNull(average)
+        val w = 1800
+        val rowH = 64f
+        val h = (1150 + all.size * rowH + 100).toInt()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        val ink = Color.rgb(24, 28, 36)
+        val sub = Color.rgb(96, 104, 118)
+        val grid = Color.rgb(222, 226, 233)
+        val powerColor = Color.rgb(206, 32, 41)
+        val torqueColor = Color.rgb(31, 98, 214)
+        fun p(size: Float, color: Int = ink, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size; this.color = color; typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        val pu = if (metric) "kW" else "whp"
+        val tu = if (metric) "Nm" else "lb-ft"
+        fun power(r: DynoRun) = r.kw.map { if (metric) it else DynoCalc.hp(it) }
+        fun torque(r: DynoRun) = r.nm.map { if (metric) it else DynoCalc.lbft(it) }
+
+        c.drawText("ZZUBIROMER  ROAD DYNO COMPARE", 70f, 90f, p(50f, ink, true))
+        c.drawText(runs.map { it.car }.filter { it.isNotBlank() }.distinct().joinToString("  ·  ").ifBlank { "Saved pulls" }, 70f, 145f, p(34f, ink))
+        c.drawText("${runs.size} pulls   ·   ${runs.map { it.correction }.distinct().joinToString(" / ")}", 70f, 192f, p(28f, sub))
+
+        val box = RectF(150f, 290f, w - 150f, 960f)
+        val xMin = floor(all.minOf { it.rpm.first() } / 500) * 500
+        val xMax = ceil(all.maxOf { it.rpm.last() } / 500) * 500
+        val top = all.maxOf { maxOf(power(it).filter { v -> !v.isNaN() }.maxOrNull() ?: 0.0, torque(it).filter { v -> !v.isNaN() }.maxOrNull() ?: 0.0) } * 1.1
+        val yMax = listOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0).map { it * Math.pow(10.0, floor(Math.log10(top))) }.first { it >= top }
+        fun x(rpm: Double) = (box.left + (rpm - xMin) / (xMax - xMin) * box.width()).toFloat()
+        fun y(v: Double) = (box.bottom - v / yMax * box.height()).toFloat()
+        val gridPaint = Paint().apply { color = grid; strokeWidth = 2f }
+        val axisText = p(26f, sub)
+        for (i in 0..10) {
+            val v = i * yMax / 10
+            c.drawLine(box.left, y(v), box.right, y(v), gridPaint)
+            val s = fmt(v, 0)
+            c.drawText(s, box.left - 18f - axisText.measureText(s), y(v) + 9f, axisText)
+        }
+        var rv = xMin
+        while (rv <= xMax + 1) {
+            c.drawLine(x(rv), box.top, x(rv), box.bottom, gridPaint)
+            val s = fmt(rv, 0)
+            c.drawText(s, x(rv) - axisText.measureText(s) / 2, box.bottom + 40f, axisText)
+            rv += 500
+        }
+        c.drawText("Engine speed (rpm)", box.centerX() - 120f, box.bottom + 82f, p(28f, sub))
+        c.save(); c.rotate(-90f, 60f, box.centerY())
+        c.drawText("$pu  /  $tu", 60f - 90f, box.centerY() + 10f, p(28f, sub)); c.restore()
+        watermark(context, c, RectF(box.left + 120f, box.top + 160f, box.right - 120f, box.bottom - 160f), 34)
+
+        // The newest pull solid, older ones dashed, dotted, then dash-dot.
+        val dashes = listOf(null, floatArrayOf(34f, 18f), floatArrayOf(4f, 16f), floatArrayOf(34f, 14f, 4f, 14f))
+        fun stroke(color: Int, run: DynoRun): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
+            if (run.isAverage) { this.color = color; alpha = 70; strokeWidth = 22f }
+            else {
+                this.color = color; strokeWidth = 6f
+                dashes[(runs.size - 1 - runs.indexOf(run)).coerceIn(0, dashes.lastIndex)]?.let { pathEffect = DashPathEffect(it, 0f) }
+            }
+        }
+        fun curve(run: DynoRun, values: List<Double>, paint: Paint) {
+            val path = Path(); var started = false
+            values.forEachIndexed { i, v ->
+                if (v.isNaN()) { started = false; return@forEachIndexed }
+                if (!started) { path.moveTo(x(run.rpm[i]), y(v)); started = true } else path.lineTo(x(run.rpm[i]), y(v))
+            }
+            c.drawPath(path, paint)
+        }
+        for (run in listOfNotNull(average) + runs) {
+            curve(run, torque(run), stroke(torqueColor, run))
+            curve(run, power(run), stroke(powerColor, run))
+        }
+        c.drawText("Power", box.right - 220f, box.top - 22f, p(30f, powerColor, true))
+        c.drawText("Torque", box.right - 110f, box.top - 22f, p(30f, torqueColor, true))
+
+        // One row per pull: its line, its peaks, and the change from the oldest.
+        val base = runs.first()
+        var ly = 1150f
+        val cols = floatArrayOf(70f, 270f, 760f, 1300f)
+        c.drawText("Pull", cols[1], ly - 34f, p(24f, sub)); c.drawText("Peaks", cols[2], ly - 34f, p(24f, sub)); c.drawText("Against ${base.label}", cols[3], ly - 34f, p(24f, sub))
+        for (run in all) {
+            val sample = Path().apply { moveTo(cols[0], ly - 10f); lineTo(cols[0] + 160f, ly - 10f) }
+            c.drawPath(sample, stroke(powerColor, run))
+            c.drawText(run.label, cols[1], ly, p(30f, ink, true))
+            val pk = power(run).filter { !it.isNaN() }.maxOrNull() ?: 0.0
+            val tk = torque(run).filter { !it.isNaN() }.maxOrNull() ?: 0.0
+            c.drawText("${fmt(pk)} $pu @ ${fmt(run.peakKwRpm, 0)}   ${fmt(tk, 0)} $tu @ ${fmt(run.peakNmRpm, 0)}", cols[2], ly, p(28f, ink))
+            if (run === base) c.drawText("base", cols[3], ly, p(28f, sub))
+            else {
+                val dp = pk - (power(base).filter { !it.isNaN() }.maxOrNull() ?: 0.0)
+                val dt = tk - (torque(base).filter { !it.isNaN() }.maxOrNull() ?: 0.0)
+                fun signed(v: Double, d: Int) = (if (v >= 0) "+" else "") + fmt(v, d)
+                val good = Color.rgb(25, 135, 84); val bad = Color.rgb(196, 40, 40)
+                val a = "${signed(dp, 1)} $pu"
+                c.drawText(a, cols[3], ly, p(28f, if (dp >= 0) good else bad, true))
+                c.drawText("${signed(dt, 0)} $tu", cols[3] + p(28f, ink, true).measureText(a) + 40f, ly, p(28f, if (dt >= 0) good else bad, true))
+            }
+            ly += rowH
+        }
+        val foot = (if (runs.map { it.correction }.distinct().size > 1) "The pulls use different corrections, so they don't compare like with like.  " else "") +
+            "Estimated from ECU data and each pull's car profile, not a chassis dyno."
+        val q = p(24f, sub)
+        c.drawText(foot, (w - q.measureText(foot)) / 2, h - 34f, q)
+        return bmp
+    }}

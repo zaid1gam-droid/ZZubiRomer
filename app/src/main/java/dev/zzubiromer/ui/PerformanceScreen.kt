@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zzubiromer.logger.CarProfile
 import dev.zzubiromer.logger.DynoCalc
+import dev.zzubiromer.logger.DynoCompare
 import dev.zzubiromer.logger.PerfUnits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,6 +76,9 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // Open: the picker starts in the performance folder, and the file picked opens in its own app.
     val openSaved = rememberLauncherForActivityResult(PickPerformance()) { uri -> uri?.let { viewFile(context, it) } }
+    val compareRuns by perf.compare.collectAsStateWithLifecycle()
+    val compareAvg by perf.compareAverage.collectAsStateWithLifecycle()
+    val pickRuns = rememberLauncherForActivityResult(PickDynoRuns()) { perf.addCompare(it) }
     val online = conn is ConnState.Connected
     var editing by remember { mutableStateOf<CarProfile?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -225,6 +229,40 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
                     OutlinedButton(enabled = !done, onClick = { perf.saveDyno { } }) { Text(if (done) "Saved" else "Save") }
                     Button(onClick = { perf.saveDyno { uri -> uri?.let { shareFiles(context, listOf(it)) } } }) { Text("Share") }
                     OutlinedButton(onClick = { openSaved.launch(arrayOf("*/*")) }) { Text("Open") }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Compare pulls", fontWeight = FontWeight.Bold)
+                    Text("Up to ${DynoCompare.MAX} saved pulls on one chart: before and after a change, or a run each way.", style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(enabled = compareRuns.size < DynoCompare.MAX, onClick = { pickRuns.launch(arrayOf("*/*")) }, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(if (compareRuns.isEmpty()) "Compare…" else "Add pull…")
+                }
+            }
+            if (compareRuns.isEmpty()) {
+                Text("Pick the zzubiromerDyno_….csv files saved with each sheet.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, compareRuns, compareAvg, metric) {
+                    value = withContext(Dispatchers.Default) { PerfSheets.compare(context, compareRuns, perf.compareAverageRun(), metric).asImageBitmap() }
+                }
+                picture?.let { Image(it, "Compare sheet", Modifier.fillMaxWidth().padding(top = 6.dp), contentScale = ContentScale.FillWidth) }
+                compareRuns.forEach { r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.label + (if (r === compareRuns.first()) "  (base)" else ""), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { perf.removeCompare(r) }) { Text("Remove") }
+                    }
+                }
+                if (compareRuns.size >= 2 && DynoCompare.average(compareRuns) == null) {
+                    Text("These pulls share too little rpm to average.", style = MaterialTheme.typography.bodySmall)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (compareRuns.size >= 2) FilterChip(compareAvg, onClick = { perf.setCompareAverage(!compareAvg) }, label = { Text("Average") })
+                    val done = Triple(compareRuns, perf.compareAverageRun() != null, metric) in saved
+                    OutlinedButton(enabled = !done, onClick = { perf.saveCompare { } }) { Text(if (done) "Saved" else "Save picture") }
+                    Button(onClick = { perf.saveCompare { uri -> uri?.let { shareFiles(context, listOf(it)) } } }) { Text("Share") }
+                    TextButton(onClick = { perf.clearCompare() }) { Text("Close") }
                 }
             }
             Text(

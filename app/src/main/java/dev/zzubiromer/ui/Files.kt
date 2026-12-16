@@ -26,6 +26,18 @@ class PickLogs : ActivityResultContracts.OpenMultipleDocuments() {
         super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, folder(""))
 }
 
+/** The picker for one log, opened in Download/ZZubiRomer, where recordings are saved. */
+class PickLog : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, folder(""))
+}
+
+/** Several dyno sheets' readings to compare, from Download/ZZubiRomer/performance. */
+class PickDynoRuns : ActivityResultContracts.OpenMultipleDocuments() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, folder("/performance"))
+}
+
 /** The picker, opened in Download/ZZubiRomer/performance, where the sheets and readings are saved. */
 class PickPerformance : ActivityResultContracts.OpenDocument() {
     override fun createIntent(context: Context, input: Array<String>): Intent =

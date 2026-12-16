@@ -24,8 +24,11 @@ Subarus may work but haven't been tried. See [NOTES.md](NOTES.md) for what has b
 - **Background logging** with the screen off or another app open
 - **Trouble codes:** read, save and clear
 - **Learning values:** IAM, A/F learning and the fine knock-learning table, saved as a picture and CSV
+- **Logs page:** open a saved log on the phone, with each channel's graph stacked, a cursor that reads every
+  value, pinch zoom and a jump to the next knock, and a MAF scaling tool that works out corrected MAF Sensor
+  Scaling values from closed-loop trims or the wideband
 - **Performance:** 0-100 km/h, 0-60 mph and quarter-mile timer with a time slip, and a road dyno
-  with a dyno sheet, from saved car profiles. Save or share both.
+  with a dyno sheet, from saved car profiles. Save or share both, and compare up to 4 saved pulls on one chart.
 - **Parameters:** standard, Extended, calculated and switches, filtered to the connected ECU, with
   a scan that hides the ones it won't answer
 - **External sensors:** a wideband or other serial gauge (Innovate, AEM, PLX and others) on a
@@ -74,7 +77,7 @@ You need Android 10 or newer, an OpenPort 2.0, and a USB data cable or OTG adapt
 
 Then tick parameters on the **Parameters** page, watch and **Record** them on the **Dashboard**, and
 use **Diagnostics** for trouble codes, learning values, the ROM editor and flashing, and
-**Performance** for timed runs and the road dyno.
+**Performance** for timed runs and the road dyno, and **Logs** to look through a saved log.
 
 If the cable isn't found or stops responding, check the USB cable first. The phone has to power the
 OpenPort, so some phones may need a powered OTG hub.

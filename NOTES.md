@@ -1,12 +1,12 @@
 # Project notes
 
-_Last updated: 2026-12-14 (0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-16 (0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 169 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.62.apk` (versionCode 62): the logger,
+and CAN. All 190 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.66.apk` (versionCode 66): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -106,7 +106,7 @@ version numbers.
 
 ## User manual
 
-`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), retaken on 2026-12-14 (0.61/0.62) except `tiles` and `performance` (old layout; still to retake). The trace picture is cropped to hide a volume pop-up. Update it whenever a
+`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), retaken on 2026-12-14 (0.61/0.62); `tiles`, `dyno`, `performance` and `road-dyno` on 2026-12-16 (`dyno.jpg` is the user's pull that day). All pictures now show the current layout. The trace picture is cropped to hide a volume pop-up. Update it whenever a
 screen or its wording changes.
 
 ## Building
@@ -146,7 +146,11 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.62.apk        latest installable build (0.62, 2026-12-14)
+dist/ZZubiRomerV0.66.apk        latest installable build (0.66, 2026-12-16)
+dist/ZZubiRomerV0.65.apk        0.65 (2026-12-16)
+dist/ZZubiRomerV0.64.apk        0.64 (2026-12-16)
+dist/ZZubiRomerV0.63.apk        0.63 (2026-12-16)
+dist/ZZubiRomerV0.62.apk        0.62 (2026-12-14)
 dist/ZZubiRomerV0.61.apk        0.61 (2026-12-14)
 dist/ZZubiRomerV0.60.apk        0.60 (2026-12-13)
 dist/ZZubiRomerV0.59.apk        0.59 (2026-12-13)
@@ -474,8 +478,8 @@ refuses other files. Android lists only files this installation made, so others 
 
 **Save** appears once results have been read. Files go to Download/ZZubiRomer, named by the time
 of reading (`logger/Reports.kt`, `ui/SaveReport.kt`):
-- Trouble codes: `romraiderDTC_yyyyMMdd-HHmmss.csv`, also when no codes are set.
-- Learning values: `romraiderLTV_yyyyMMdd-HHmmss.png`, named and laid out like desktop
+- Trouble codes: `zzubiromerDTC_yyyyMMdd-HHmmss.csv` (`romraiderDTC_` before 0.63), also when no codes are set.
+- Learning values: `zzubiromerLTV_yyyyMMdd-HHmmss.png` (`romraiderLTV_` before 0.63), named and laid out like desktop
   RomRaider's, and the same values as `.csv`. The car's 15:19:58 picture has the same vehicle,
   A/F and knock-table axes as desktop RomRaider's of 2026-11-04 (only readings and units differ).
   2026-11-30 17:11:40: the screen and the saved picture match in every value visible on both.
@@ -520,6 +524,17 @@ While a run is armed and not recording, only those are polled, for the highest r
   Pedal Angle** (P13 only if the ECU lacks P30). An end must be seen in two readings in a row. Time on the
   limiter is trimmed (the pull ends where rpm first reaches its top). The Log says why a pull ended, the
   card shows why it failed, and **Save readings** writes `zzubiromerPull_*.csv` with the pedal and plate.
+- **Compare pulls (0.64, `logger/DynoCompare.kt`, `PerfSheets.compare`):** up to 4 saved pulls, read back
+  from their `zzubiromerDyno_*.csv` (the per-rpm table up to the first blank line). The date comes from a
+  `Started,` line, written since 0.64, or else from the file name. Oldest first and it's the base; the newest
+  is solid, older ones dashed/dotted/dash-dot. **Average** averages at the rpm bins (to 10 rpm) every pull has,
+  drawn as a wide translucent band. Saved as `performance/zzubiromerCompare_*.png`. Checked on the emulator
+  with the user's pull of 2026-12-16 and a copy made 5 % weaker, then on the phone with three real pulls
+  (11 Dec, uncorrected, and two on 16 Dec, SAE), which showed the mixed-correction warning. Manual pictures
+  `compare-pulls.jpg`, `compare-sheet.jpg`.
+- **Dyno readings' A/F column (0.63, user's report 2026-12-16):** the seconds table always held the chosen source's A/F
+  (the user's pull shows the Innovate's ~12 Hz steps), but was headed only "AFR". It now says which, as the per-rpm
+  table does, in both the dyno CSV and **Save readings**.
   Emulator check with the plate dropping to 62 % mid-pull: the pull carried on to 6900 rpm, 226.9 whp.
 - **V1.3.2, from the second car test (2026-12-03 evening):** the pull worked (2459–5471 rpm in 3rd,
   267.6 whp; the driver lifted early) and the timer gave a slip (road too short for the 1/4 mile).
@@ -583,6 +598,56 @@ While a run is armed and not recording, only those are polled, for the highest r
 - **Sheets:** the time slip (900×1560 receipt) and dyno sheet (1800 wide, power red, torque blue, A/F
   and boost panels) are drawn on a bitmap with the skin's RomRaider logo as a faint watermark.
   Saved with their readings as CSV to Download/ZZubiRomer/performance; Share saves first.
+
+## Logs page (`logger/LogFile.kt`, `ui/LogsScreen.kt`, 0.64)
+
+Asked for on 2026-12-16 after comparing with similar apps (MegaLogViewer, Accessport): look through a saved
+log on the phone. The sixth page in the menu (`Tab.LOGS`, icon `AppIcons.LogChart`), after Performance.
+
+- `LogFile.parse` reads any CSV whose first column is the time ("Time (msec)"; "(s)"/"(sec)" are taken as
+  seconds), so RomRaider's logs and the old `romraiderlog_` files open too. Columns "Name (units)"; empty
+  cells are NaN; On/Off read as 1/0. A whole file is read into DoubleArrays (a 1-hour log at 20 rows/s
+  with 20 channels is about 11 MB).
+- State is in `LogViewerController` (`LoggerEngine.logs`), not the composable, so the open log, channels and
+  view survive swiping away (the pager disposes far pages).
+- Graphs: one lane per channel (up to 6), each on `Scale.around` of the values in view; short lanes (sideways)
+  show just the lowest and highest. With more rows than pixels each pixel column draws min to max, so knock
+  spikes stay visible zoomed out.
+- Gestures: one finger moves the cursor; two fingers pinch-zoom (at least 2 s shown) and pan. Every change is
+  consumed, so the pager doesn't swipe on the graphs (as on the Dashboard graph).
+- **Next knock:** a channel whose name has "knock": a new knock is the value going below zero and lower than
+  the row before, or for "sum"/"count" channels going up.
+- Checked on the emulator with a made-up 4-minute log (upright, sideways, cursor, Next knock), then on the
+  user's phone on 2026-12-16 with a real `romraiderlog_` from the car (24 channels; MRP, wideband, feedback knock
+  and total timing picked, zoomed in, upright and sideways). Manual pictures `logs.jpg`, `logs-sideways.jpg`.
+- Fixed in 0.65 after the user's pictures: scale numbers are kept inside their own lane (clear of the line
+  under it), and a time-axis label the cursor's time box would cover is left out.
+
+## MAF scaling (`logger/MafScaling.kt`, `ui/MafScreen.kt`, 0.66)
+
+Asked for on 2026-12-16. Opened from the Logs page (`MafController`, `LoggerEngine.maf`); the page shows it
+in place of the log while `showing` is set.
+
+- Correction per reading: closed loop (CL/OL 8) A/F Correction #1 + A/F Learning #1; open loop (CL/OL 10)
+  (wideband / Final Fueling Base − 1) × 100 + A/F Learning #1. Positive = the MAF reads low there.
+- Columns found by name, RomRaider's, ignoring "*"/"(4-byte)" suffixes. Pedal for the open-loop rule is the
+  Accelerator Pedal Angle, else the throttle.
+- Filters (defaults): coolant ≥ 75 °C; closed loop: airflow change ≤ 10 %/s over ±0.5 s, 2 s after the throttle
+  moved more than 2 % in 0.25 s; open loop: pedal ≥ 80 % at the reading and when the wideband is read, 1 s in
+  open loop, wideband read 0.3 s later, wideband 9–18.
+- **The pedal rule came from the user's three pull logs (2026-12-16, about 58 rows/s):** without it, lift-offs
+  after each pull (pedal 0, still CL/OL 10, the wideband 10–20 against a commanded 12–17) put ±6 % readings at
+  1–2.5 V and +5 % at 2.11 V. With it, only 3.4–4.4 V readings from the pulls remain (138 of 1,407 rows).
+  Those logs have almost no steady closed loop, so they test only the open-loop side.
+- Readings go to the nearest voltage of the ROM's MAF Sensor Scaling axis (or 0.5–4.5 V in 0.1 V steps
+  without a ROM); a 10 % trimmed mean each; fewer than `minRows` (10) leaves the value alone. Smooth: a
+  (1, 2, 1) average over neighbours with data. Limit: ±5 %.
+- Apply writes through `TableValues.set` and `RomController.edited()`, keeping the old values for Undo. After
+  Apply the result isn't worked out again for that ROM image until the logs or settings change, so the same
+  logs can't be applied twice by accident.
+- Checked on the emulator with a made-up log with a known error (closed loop +3 % at 1.5 V falling to 0 at
+  3.0 V, open loop −2 % at 3.5 V rising 2 %/V: found), Apply (cells marked edited in the ROM editor), Undo,
+  and the user's three logs. The ROM on the emulator is a stock AZ1N100M, not the user's tune.
 
 ## External sensors (Plugins)
 
@@ -788,12 +853,12 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   `ZZubiRomerApp`, theme `ZZubiRomerTheme` / `Theme.ZZubiRomer`, prefs file `zzubiromer`, Gradle
   project `ZZubiRomer`. No `.v2` suffix: it's one app now, and installs as a new app next to RR Logger.
 - Saved files go to `Download/ZZubiRomer` (performance files `zzubiromerSlip_`, `zzubiromerDyno_`,
-  `zzubiromerPull_`). Log, trouble-code and learning-value files keep RomRaider's `romraiderlog_`,
-  `romraiderDTC_` and `romraiderLTV_` names (RomRaider's own log format).
+  `zzubiromerPull_`). Log, trouble-code and learning-value files are `zzubiromerLog_`, `zzubiromerDTC_` and `zzubiromerLTV_` since 0.63 (user's request; they were RomRaider's `romraiderlog_`,
+  `romraiderDTC_` and `romraiderLTV_` before; the log's columns are still RomRaider's format). ROMs read from the ECU go to `Download/ZZubiRomer/Rom Tunes` (`FlashController.ROM_FOLDER`).
 - Profiles: header `ZZubiRomer profile 1`, extension `.zzprofile`. RR Logger profiles
   (`RRLogger profile 1`, `.rrprofile`) still open with **Browse**; `ProfileTest` covers it.
 - Artwork: see "Look". The default skin is labelled "Default" instead of "Default (RomRaider)".
-- **Manual screenshots:** see "Manual" above for which are still from before 0.58.
+- **Manual screenshots:** all current since 2026-12-16 (see "Manual" above).
 
 ## Licence and sharing
 

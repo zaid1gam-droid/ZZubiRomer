@@ -97,4 +97,15 @@ internal object AppIcons {
             }
         }.build()
     }
-}
+
+    /** A saved log: two axes with a line climbing across them. */
+    val LogChart: ImageVector by lazy {
+        ImageVector.Builder("LogChart", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(3.5f, 3.5f); lineTo(3.5f, 20.5f); lineTo(20.5f, 20.5f)
+            }
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+                moveTo(6.5f, 16f); lineTo(10f, 11.5f); lineTo(13f, 14f); lineTo(19.5f, 6f)
+            }
+        }.build()
+    }}

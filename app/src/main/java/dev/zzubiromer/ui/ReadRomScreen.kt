@@ -67,7 +67,7 @@ fun ReadRomScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Mo
 
         SectionCard("Read (nothing written)") {
             Text(
-                "Copies the ECU's whole 1 MB ROM to Download/ZZubiRomer as a .bin file, which this app, EcuFlash and RomRaider can open. " +
+                "Copies the ECU's whole 1 MB ROM to Download/ZZubiRomer/Rom Tunes as a .bin file, which this app, EcuFlash and RomRaider can open. " +
                     "It logs in, loads FastECU's kernel into the ECU's RAM, reads the ROM, checks every block's CRC against the ECU's own, " +
                     "then restarts the ECU. Nothing is erased or written.",
                 style = MaterialTheme.typography.bodySmall,
@@ -104,8 +104,8 @@ fun ReadRomScreen(vm: LoggerEngine, onClose: () -> Unit, modifier: Modifier = Mo
         read?.let { r ->
             if (!running) SectionCard("The ROM") {
                 Text(r.name, style = MaterialTheme.typography.titleSmall)
-                if (r.uri != null) Text("Saved in Download/ZZubiRomer. Keep a copy somewhere safe: it's what's in the car now.", style = MaterialTheme.typography.bodySmall)
-                else Text("Couldn't save it to Download/ZZubiRomer (${r.problem}). Press Save a copy… and pick another place.",
+                if (r.uri != null) Text("Saved in Download/ZZubiRomer/Rom Tunes. Keep a copy somewhere safe: it's what's in the car now.", style = MaterialTheme.typography.bodySmall)
+                else Text("Couldn't save it to Download/ZZubiRomer/Rom Tunes (${r.problem}). Press Save a copy… and pick another place.",
                     color = Danger, style = MaterialTheme.typography.bodySmall)
                 r.copied?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
                 if (unsaved) Text("The ROM open in the editor has unsaved changes: save or close it before opening this one.",

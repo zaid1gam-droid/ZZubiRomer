@@ -108,6 +108,7 @@ private enum class Tab(val title: String, val icon: ImageVector) {
     DASH("Dashboard", AppIcons.Dial),
     DIAG("Diagnostics", Icons.Filled.Build),
     PERF("Performance", AppIcons.Helmet),
+    LOGS("Logs", AppIcons.LogChart),
 }
 
 /** The ⋮ menu: the app's pages and, behind Skins, the colour skins. */
@@ -200,6 +201,7 @@ private fun Screen(vm: LoggerEngine, tab: Int, m: Modifier, menu: @Composable ()
     Tab.DASH -> DashboardScreen(vm, m, menu)
     Tab.DIAG -> DiagnosticsScreen(vm, m)
     Tab.PERF -> PerformanceScreen(vm, m)
+    Tab.LOGS -> LogsScreen(vm, m)
 }
 
 /**

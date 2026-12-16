@@ -274,6 +274,12 @@ class LoggerEngine(private val app: Application) {
     /** The Performance tab: timer, road dyno and car profiles. */
     val perf by lazy { PerfController(app, prefs, scope, ::log) }
 
+    /** The Logs page: a saved recording, opened to look through. */
+    val logs by lazy { LogViewerController(app, scope) }
+
+    /** The MAF scaling tool, opened from the Logs page. */
+    val maf by lazy { MafController(app, scope, rom, logs.file) }
+
     /** RomRaider's Plugins: wideband controllers and gauges on USB-to-serial adapters. */
     val external by lazy { ExternalSensors(app, prefs, ::log) }
 
@@ -545,7 +551,7 @@ class LoggerEngine(private val app: Application) {
         val codes = (_codes.value as? Job2.Done)?.value ?: return
         val (ecuId, at) = codesRead
         saveReport("codes") {
-            val name = "romraiderDTC_${fileStamp(at)}.csv"
+            val name = "zzubiromerDTC_${fileStamp(at)}.csv"
             SaveReport.save(app, name, "text/csv") { it.write(Reports.codesCsv(codes, ecuId, readable(at)).toByteArray()) }
             name
         }
@@ -556,7 +562,7 @@ class LoggerEngine(private val app: Application) {
         val r = (_learning.value as? Job2.Done)?.value ?: return
         val at = learningRead
         saveReport("learning") {
-            val name = "romraiderLTV_${fileStamp(at)}"
+            val name = "zzubiromerLTV_${fileStamp(at)}"
             SaveReport.save(app, "$name.csv", "text/csv") { it.write(Reports.learningCsv(r, readable(at)).toByteArray()) }
             SaveReport.save(app, "$name.png", "image/png") {
                 check(SaveReport.learningImage(r, readable(at)).compress(Bitmap.CompressFormat.PNG, 100, it)) { "Could not write the picture" }

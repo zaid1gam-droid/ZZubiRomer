@@ -20,10 +20,11 @@ but haven't been tried. The screenshots use simulated data.
 10. [Recording](#10-recording)
 11. [Diagnostics page](#11-diagnostics-page)
 12. [Performance page](#12-performance-page)
-13. [Saved files](#13-saved-files)
-14. [Skins](#14-skins)
-15. [Troubleshooting](#15-troubleshooting)
-16. [Glossary](#16-glossary)
+13. [Logs page](#13-logs-page)
+14. [Saved files](#14-saved-files)
+15. [Skins](#15-skins)
+16. [Troubleshooting](#16-troubleshooting)
+17. [Glossary](#17-glossary)
 
 ## 1. Safety
 
@@ -75,11 +76,10 @@ next to RR Logger and starts with default settings. Load your old profile with *
 5. Find the log in the phone's `Download/ZZubiRomer` folder.
 6. When you're done, press **Disconnect** on the Connect page before unplugging the cable.
 
-**Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Diagnostics** and
-**Performance**. **Skins** is below them. Or **swipe left or right** to go to the next or previous page. With the
+**Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Diagnostics**,
+**Performance** and **Logs**. **Skins** is below them. Or **swipe left or right** to go to the next or previous page. With the
 phone upright, the page's icon and name are under the logo. Swiping doesn't change the page while a ROM map,
-**Flash…** or **Read from ECU…** is open, or when you drag on a graph. Two pictures in this manual (tiles and
-Performance) are from before 0.58 and still show the pages along the bottom.
+**Flash…** or **Read from ECU…** is open, or when you drag on a graph.
 
 <img src="docs/images/menu.jpg" width="280" alt="The menu open, with the five pages and Skins">
 
@@ -580,7 +580,7 @@ An ECU whose tune has locked the login can't be read.
 4. When it's finished, switch the ignition OFF for 10 seconds before starting the engine (see
    [After a run](#after-a-run)).
 
-The file is saved as `Download/ZZubiRomer/<CAL ID>_read_<date>_<time>.bin`. **Open in editor** opens it, and
+The file is saved as `Download/ZZubiRomer/Rom Tunes/<CAL ID>_read_<date>_<time>.bin`. **Open in editor** opens it, and
 **Save a copy…** puts another copy where you choose. Keep the first one you read as a backup of what was in the car.
 
 A block that comes across wrong is read again, up to 3 times. If it still doesn't match, nothing is
@@ -742,6 +742,8 @@ faster than it is. Expect the times to be within a tenth or two of a timing slip
 
 ### Road dyno
 
+<img src="docs/images/road-dyno.jpg" width="280" alt="The Road dyno card, with the gear, the A/F source and the units">
+
 1. Choose a gear, or leave **Auto** to work it out from rpm and speed. 3rd or 4th is best: lower
    gears are over too quickly.
 2. Press **Arm**.
@@ -788,32 +790,129 @@ For the best results:
 the gallery, a CSV in a spreadsheet app. There's also an **Open** button at the bottom of the screen,
 so the folder can be opened before a run.
 
-## 13. Saved files
+### Compare pulls
+
+Put up to 4 saved pulls on one chart: before and after a change to the tune, or a run each way on the
+same road.
+
+| Three pulls and their average | Sideways, closer |
+|---|---|
+| <img src="docs/images/compare-pulls.jpg" width="240" alt="Compare pulls with three pulls, the average on"> | <img src="docs/images/compare-sheet.jpg" width="480" alt="Two pulls and their average, with peaks and the change from the base"> |
+
+1. Under **Compare pulls** on the Road dyno card, press **Compare…**.
+2. Pick the `zzubiromerDyno_….csv` files from `Download/ZZubiRomer/performance` (press and hold the first
+   one to pick several). These are saved with each dyno sheet; the pictures can't be compared.
+3. **Add pull…** adds more, up to 4. **Remove** takes one off; **Close** clears them all.
+
+The chart shows power in red and torque in blue, as on the sheet. The newest pull is a solid line, and older
+ones are dashed, dotted, then dash-dot. Under the chart, each pull has its peaks and how much more (green)
+or less (red) it made than the oldest, which is marked **base**.
+
+**Average** adds the pulls averaged, as a wide pale band, over the rpm all of them reached. A run each way
+on the same road, averaged, cancels out most of the wind and slope.
+
+**Save picture** saves the sheet as `zzubiromerCompare_….png` in `Download/ZZubiRomer/performance`, and
+**Share** sends it. The **kW and Nm** switch changes its units. If the pulls used different corrections
+(SAE and uncorrected), the sheet says so: they don't compare like with like.
+
+Dyno sheets saved before 0.64 have no date inside them; the date in their file name is used, so don't
+rename them.
+
+## 13. Logs page
+
+Look through a saved recording on the phone, without a computer.
+
+| Upright | Sideways |
+|---|---|
+| <img src="docs/images/logs.jpg" width="240" alt="A log with boost, wideband, knock and timing stacked, and the cursor"> | <img src="docs/images/logs-sideways.jpg" width="480" alt="The same log sideways, with the buttons in one row"> |
+
+1. Press **Open…** and pick a log from `Download/ZZubiRomer`: a `zzubiromerLog_….csv`, a `romraiderlog_….csv`
+   from before 0.63, or a log from RomRaider.
+2. Up to four channels are picked to start: engine speed, boost, a wideband and feedback knock, if the log
+   has them. Tap a channel's name to take it off, or **Channels…** to choose up to 6.
+
+Each channel gets its own graph, one above the other, on its own scale, sharing one time line.
+
+- **Drag** along the graphs to move the cursor. Every channel's value at that moment shows at the top right of
+  its graph, and the time (from the start of the log) under the cursor.
+- **Two fingers:** pinch to zoom in on part of the log, and slide to move along it. **Show all** goes back to the
+  whole log.
+- **Next knock** moves the cursor to the next time a knock channel shows a new knock: the correction pulling
+  back (further) below zero, or a knock count going up. When there's none after the cursor, it says so.
+- Sideways, the buttons and channels share one row that scrolls, so the graphs get the height.
+
+When a log has more readings than the screen has dots, each dot shows the lowest and highest readings in it,
+so a short knock spike isn't lost when zoomed out. Swiping to another page works above the graphs, not on
+them. The log stays open while you use other pages.
+
+### MAF scaling
+
+Works out how far the **MAF Sensor Scaling** table is off at each MAF voltage, from your logs, and can put
+the corrected values into the ROM open in the ROM editor. Press **MAF scaling…** (sideways) or **MAF…**
+(upright) under the graphs. The log open on the Logs page is used; **Add log…** adds more, and the more
+driving they cover, the better.
+
+**Readings from:**
+
+- **Closed loop** (CL/OL Fueling 8, cruising and light throttle): the ECU trims the fuel to hit 14.7, so
+  A/F Correction #1 + A/F Learning #1 is how much the MAF is off. +4 % means it reads 4 % low there, so the
+  table value goes up 4 %.
+- **Open loop (wideband)** (CL/OL Fueling 10, under boost): the wideband against the A/F the ECU commanded
+  (Final Fueling Base), plus A/F Learning #1, which the ECU uses in open loop too. Leaner than commanded
+  means more air than the MAF said.
+- **Both:** each where the ECU was in that mode.
+
+Log these: Mass Airflow Sensor Voltage, Mass Airflow, A/F Correction #1, A/F Learning #1, CL/OL Fueling,
+Coolant Temperature, Throttle Opening Angle or Accelerator Pedal Angle, and for open loop Final Fueling Base
+and the wideband. The tool says which are missing.
+
+**Filters** (change them under **Filters…**): readings with the coolant under 75 °C are left out. In closed
+loop, readings while the airflow changes faster than 10 % a second, or within 2 s of the throttle moving,
+are left out: the trims lag behind. In open loop, a reading counts only with the pedal at 80 % or more, after
+1 s in open loop, and the wideband is read 0.3 s later (the exhaust takes that long to reach it). The pedal
+rule matters: after you lift, the ECU stays in open loop while it cuts fuel, and the wideband reads nothing
+like the commanded mixture.
+
+The chart shows every reading (blue closed loop, orange open loop) and the change worked out at each of the
+table's voltages (green). Within the green band, ±2 %, is near enough. The table lists each voltage with
+readings: how many, the change, and the value now and after. A voltage with fewer than 10 readings stays as
+it is. **Smooth** evens the changes out over neighbouring voltages; **Limit ±5 % per step** caps each one.
+
+**Apply to MAF Sensor Scaling** changes the table in the ROM editor (marked as edited, like a change by hand).
+**Undo** puts it back. Check the table on the Diagnostics page, save the ROM, flash it, log again, and repeat
+until it's within about ±2 %. After Apply the table keeps showing that step: the same logs mustn't be used
+twice. **Save CSV** saves the results as `zzubiromerMaf_….csv`. Nothing goes to the ECU from here.
+
+Without a ROM open, the tool still shows the changes, at a spread of voltages, but can't apply them.
+
+## 14. Saved files
 
 Everything is saved in the phone's `Download/ZZubiRomer` folder.
 
 | File | Contents |
 |---|---|
-| `romraiderlog_yyyyMMdd_HHmmss.csv` | A recording |
-| `romraiderDTC_yyyyMMdd-HHmmss.csv` | Trouble codes |
-| `romraiderLTV_yyyyMMdd-HHmmss.png` | Learning values, as a picture |
-| `romraiderLTV_yyyyMMdd-HHmmss.csv` | Learning values, for Excel |
-| `<CAL ID>_read_yyyyMMdd_HHmmss.bin` | A ROM read from the ECU |
+| `zzubiromerLog_yyyyMMdd_HHmmss.csv` | A recording (`romraiderlog_` before 0.63) |
+| `zzubiromerDTC_yyyyMMdd-HHmmss.csv` | Trouble codes (`romraiderDTC_` before 0.63) |
+| `zzubiromerLTV_yyyyMMdd-HHmmss.png` | Learning values, as a picture (`romraiderLTV_` before 0.63) |
+| `zzubiromerLTV_yyyyMMdd-HHmmss.csv` | Learning values, for Excel |
+| `Rom Tunes/<CAL ID>_read_yyyyMMdd_HHmmss.bin` | A ROM read from the ECU (in `Download/ZZubiRomer` itself before 0.63) |
 | `flash_<mode>_yyyyMMdd_HHmmss.txt` | The log of a ROM read, compare or test write |
 | `performance/zzubiromerSlip_yyyyMMdd-HHmmss.png` and `.csv` | A time slip, and its readings |
 | `performance/zzubiromerDyno_yyyyMMdd-HHmmss.png` and `.csv` | A dyno sheet, and its readings |
 | `performance/zzubiromerPull_yyyyMMdd-HHmmss.csv` | The readings of a pull, saved with **Save readings** |
+| `performance/zzubiromerCompare_yyyyMMdd-HHmmss.png` | A compare sheet of saved pulls |
+| `zzubiromerMaf_yyyyMMdd-HHmmss.csv` | MAF scaling results |
 
 Uninstalling the app doesn't delete them.
 
-## 14. Skins
+## 15. Skins
 
 <img src="docs/images/sti.jpg" width="280" alt="WRX STI skin">
 
 Tap **⋮**, then **Skins**, to choose **Default**, **Subaru**, **Subaru WRX** or **Subaru
 WRX STI**.
 
-## 15. Troubleshooting
+## 16. Troubleshooting
 
 | Problem | What to try |
 |---|---|
@@ -840,7 +939,7 @@ WRX STI**.
 If a problem keeps coming back, copy the Log **before** replugging the cable. It records what the
 app tried.
 
-## 16. Glossary
+## 17. Glossary
 
 | Term | Meaning |
 |---|---|

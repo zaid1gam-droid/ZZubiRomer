@@ -10,7 +10,9 @@ import dev.zzubiromer.logger.DragResult
 import dev.zzubiromer.logger.DragTimer
 import dev.zzubiromer.logger.DynoCalc
 import dev.zzubiromer.logger.DynoPull
+import dev.zzubiromer.logger.DynoCompare
 import dev.zzubiromer.logger.DynoResult
+import dev.zzubiromer.logger.DynoRun
 import dev.zzubiromer.logger.DynoSample
 import dev.zzubiromer.logger.PerfUnits
 import dev.zzubiromer.logger.Reading
@@ -331,8 +333,58 @@ class PerfController(
         if (samples.isEmpty()) return
         save("pull readings", {}) {
             SaveReport.save(app, "zzubiromerPull_${stamp(lastPullStart)}.csv", "text/csv", FOLDER) {
-                it.write(PerfCsv.readings(samples, usePedal).toByteArray())
+                it.write(PerfCsv.readings(samples, usePedal, pullAfrName).toByteArray())
             }
+        }
+    }
+
+    // ---- comparing saved pulls ----
+    private val _compare = MutableStateFlow<List<DynoRun>>(emptyList())
+    /** Saved pulls picked to compare, oldest first; the first is the base the others are measured against. */
+    val compare: StateFlow<List<DynoRun>> = _compare.asStateFlow()
+    private val _compareAverage = MutableStateFlow(false)
+    /** Whether the compare sheet also shows the pulls averaged. */
+    val compareAverage: StateFlow<Boolean> = _compareAverage.asStateFlow()
+    fun setCompareAverage(on: Boolean) { _compareAverage.value = on }
+
+    /** Reads the dyno sheets' CSVs picked and adds them, up to [DynoCompare.MAX] pulls. */
+    fun addCompare(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        scope.launch {
+            val problems = ArrayList<String>()
+            val read = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    val name = runCatching {
+                        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    }.getOrNull() ?: "file"
+                    try {
+                        val text = (app.contentResolver.openInputStream(uri) ?: error("$name couldn't be opened")).use { it.bufferedReader().readText() }
+                        DynoCompare.parse(name, text)
+                    } catch (e: Exception) { problems += (e.message ?: "$name couldn't be read"); null }
+                }
+            }
+            val have = _compare.value
+            val fresh = read.filter { r -> have.none { it.fileName == r.fileName && it.peakKw == r.peakKw } }.distinctBy { it.fileName to it.peakKw }
+            val room = DynoCompare.MAX - have.size
+            if (fresh.size > room) problems += "Only ${DynoCompare.MAX} pulls fit on one sheet; ${fresh.size - room.coerceAtLeast(0)} left out."
+            _compare.value = DynoCompare.ordered(have + fresh.take(room.coerceAtLeast(0)))
+            _note.value = if (problems.isNotEmpty()) false to problems.joinToString(" ") else null
+        }
+    }
+
+    fun removeCompare(run: DynoRun) { _compare.value = _compare.value - run }
+    fun clearCompare() { _compare.value = emptyList(); _compareAverage.value = false }
+
+    /** The average shown on the compare sheet, if it's on and there are pulls to average. */
+    fun compareAverageRun(): DynoRun? = if (_compareAverage.value) DynoCompare.average(_compare.value) else null
+
+    fun saveCompare(then: (Uri?) -> Unit) {
+        val runs = _compare.value
+        if (runs.isEmpty()) return
+        val avg = compareAverageRun()
+        val metric = _metric.value
+        save("compare sheet", then, key = Triple(runs, avg != null, metric)) {
+            SaveReport.save(app, "zzubiromerCompare_${stamp(System.currentTimeMillis())}.png", "image/png", FOLDER) { png(PerfSheets.compare(app, runs, avg, metric), it) }
         }
     }
 
@@ -402,21 +454,23 @@ object PerfCsv {
 
     fun dyno(r: DynoResult) = buildString {
         append("Road dyno,${r.car.name}\r\nGear,${r.gear}\r\nCorrection,${r.correctionName},${f(r.correction, 3)}\r\n")
+        append("Started,${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(r.startedAtMillis))}\r\n")
         append("Car,${r.car.encode().replace(';', ' ')}\r\n\r\n")
         append("RPM,kW,hp,Nm,lb-ft,AFR (${r.afrSource.replace(",", " ")}),Boost psi\r\n")
         r.rpm.indices.forEach { i ->
             append("${f(r.rpm[i], 0)},${f(r.kw[i], 1)},${f(DynoCalc.hp(r.kw[i]), 1)},${f(r.nm[i], 1)},${f(DynoCalc.lbft(r.nm[i]), 1)},${f(r.afr[i], 2)},${f(r.boostPsi[i], 2)}\r\n")
         }
-        append("\r\n").append(table(r.samples))
+        append("\r\n").append(table(r.samples, r.afrSource))
     }
 
-    fun readings(samples: List<DynoSample>, pedal: Boolean) = buildString {
+    fun readings(samples: List<DynoSample>, pedal: Boolean, afrSource: String = DynoResult.FRONT_SENSOR) = buildString {
         append("Pull readings,full throttle judged by the ${if (pedal) "accelerator pedal" else "throttle plate"}\r\n\r\n")
-        append(table(samples))
+        append(table(samples, afrSource))
     }
 
-    private fun table(samples: List<DynoSample>) = buildString {
-        append("Seconds,RPM,km/h,Full-throttle %,Throttle plate %,Intake C,Air kPa,AFR,Boost psi\r\n")
+    /** [afrSource] names where the A/F came from, as the sheet does: the ECU's front sensor or a wideband plugin. */
+    private fun table(samples: List<DynoSample>, afrSource: String) = buildString {
+        append("Seconds,RPM,km/h,Full-throttle %,Throttle plate %,Intake C,Air kPa,AFR (${afrSource.replace(",", " ")}),Boost psi\r\n")
         samples.forEach { s -> append("${f(s.seconds, 3)},${f(s.rpm, 2)},${f(s.kmh, 0)},${f(s.throttle, 1)},${f(s.plate, 1)},${f(s.iatC, 0)},${f(s.atmKpa, 1)},${f(s.afr, 2)},${f(s.boostPsi, 2)}\r\n") }
     }
 }

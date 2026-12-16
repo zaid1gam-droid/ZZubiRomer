@@ -117,8 +117,8 @@ class FlashController(
         val id = Sh7058.calId(image)?.filter { it.isLetterOrDigit() }?.ifEmpty { null } ?: "ECU"
         val name = "${id}_read_$stamp.bin"
         _readRom.value = try {
-            val uri = SaveReport.save(app, name, "application/octet-stream") { it.write(image) }
-            log("The ECU's ROM was saved to Download/ZZubiRomer/$name")
+            val uri = SaveReport.save(app, name, "application/octet-stream", ROM_FOLDER) { it.write(image) }
+            log("The ECU's ROM was saved to Download/$ROM_FOLDER/$name")
             ReadRom(name, image, uri, null)
         } catch (e: Exception) {
             log("Couldn't save the ECU's ROM: ${e.message}")
@@ -224,5 +224,10 @@ class FlashController(
         } catch (e: Exception) {
             _savedLog.value = "Couldn't save the log: ${e.message}"
         }
+    }
+
+    companion object {
+        /** Where ROMs read from the ECU are saved, inside Download (user's choice, 0.63). */
+        const val ROM_FOLDER = "ZZubiRomer/Rom Tunes"
     }
 }
