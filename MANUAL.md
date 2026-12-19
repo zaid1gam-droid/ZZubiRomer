@@ -907,6 +907,10 @@ The logger and this page can't use the cable at the same time, so the app switch
 logger first (saving a recording), and **Connect** stops the listening here. A short message says which one is being
 disconnected. While a flash is running, neither can start.
 
+| Listen pressed | Connect pressed |
+|---|---|
+| <img src="docs/images/switch-to-can.jpg" width="240" alt="CAN bus page listening, with the message Disconnecting the logger"> | <img src="docs/images/switch-to-logger.jpg" width="240" alt="Dashboard connected, with the message Disconnecting CAN bus listening"> |
+
 Press **Listen** with the ignition on. The top line shows how many frames a second come in, and how many IDs.
 
 **What to expect:** status shows up well: doors, lights, brake, speed, rpm, the A/C request. Making things
@@ -915,6 +919,8 @@ them, and a module that sends an ID keeps sending its own, so a copy you send ma
 tool works doors through the body unit's diagnostics instead; this page doesn't do that.
 
 ### Live
+
+<img src="docs/images/can-live.jpg" width="280" alt="Live tab: a row per ID, with changed bytes highlighted and what they mean">
 
 One row per ID: how many times a second it comes, and its 8 bytes. Bytes that changed in the last second are
 highlighted. Under an ID, your codes and the known ones say what its bytes mean, e.g.
@@ -926,6 +932,8 @@ highlighted. Under an ID, your codes and the known ones say what its bytes mean,
 - Tap a row to put that frame on the Send tab.
 
 ### Find
+
+<img src="docs/images/can-find.jpg" width="280" alt="Find tab: Quiet, then Press and mark">
 
 1. **Quiet:** press **Start** and touch nothing for 5 s. Whatever changes then (engine speed, counters,
    clocks) is noise and is left out.
@@ -941,6 +949,8 @@ byte × 8 + bit.
 
 ### Codes
 
+<img src="docs/images/can-codes.jpg" width="280" alt="Codes tab: the known Subaru codes with their values now">
+
 **Your codes** are kept on the phone. Each has a name, ID, start bit and length, and optionally a factor,
 offset and unit, value names (e.g. `0=Locked; 1=Unlocked`), notes, and **Works on this car**. **Save CSV**
 puts a copy in `Download/ZZubiRomer/can` to share or edit in a spreadsheet; **Load CSV…** adds the codes from one.
@@ -952,6 +962,8 @@ ones seen working on a 2014 EDM STI** (so far the brake, doors, door locks, driv
 one against the car, then **Copy** it to your codes and tick **Works on this car**.
 
 ### Send
+
+<img src="docs/images/can-send.jpg" width="280" alt="Send tab: the warning, the parked tick, ID, bytes and Hold to send">
 
 **Only with the engine off and the car parked, ignition on.** Frames sent here reach every module on the bus.
 

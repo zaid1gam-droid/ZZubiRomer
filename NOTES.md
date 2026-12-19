@@ -107,7 +107,7 @@ version numbers.
 
 ## User manual
 
-`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), retaken on 2026-12-14 (0.61/0.62); `tiles`, `dyno`, `performance` and `road-dyno` on 2026-12-16 (`dyno.jpg` is the user's pull that day). All pictures now show the current layout. The trace picture is cropped to hide a volume pop-up. Update it whenever a
+`MANUAL.md`, with screenshots in `docs/images`: since 2026-12-11 the user's own phone screenshots from the car (STI skin, 0.50), retaken on 2026-12-14 (0.61/0.62); `tiles`, `dyno`, `performance` and `road-dyno` on 2026-12-16 (`dyno.jpg` is the user's pull that day). `menu`, `can-*` and `switch-to-*` on 2026-12-20 (0.72). The trace picture is cropped to hide a volume pop-up. Update it whenever a
 screen or its wording changes.
 
 ## Building
@@ -673,7 +673,8 @@ and send frames to test them. The last page (`Tab.CAN`, icon `AppIcons.CanBus`).
   for 29-bit). The phone's clock times frames, not the cable's timestamp.
 - **Cable sharing (0.72):** Listen calls `LoggerEngine.releaseCable()` (lets a connect in progress finish, then
   disconnects and waits for the log to be saved and the cable closed); `connect()` calls `can.stopAndWait()`. Both show
-  a short toast. A running flash still refuses both (`cableBusy`). Tested on the emulator with a fake cable only.
+  a short toast. A running flash still refuses both (`cableBusy`). Both ways confirmed in the
+  car with the real OpenPort (user, 2026-12-20).
 - **Listening works in the car** (user, 2026-12-19, 0.68): about 870 frames/s from 28 IDs, and Find picked out
   the brake pedal. Confirmed there (8 of 8 marks each, `checked = true`, shown as ✓): 0x0D3 bit 21 and 0x152 bit 52
   (brake light), 0x144 bit 51 (brake pedal on) and bit 8 (also follows the pedal, not in opendbc). 0x0D1 byte 2
