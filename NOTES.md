@@ -1,12 +1,13 @@
 # Project notes
 
-_Last updated: 2026-12-16 (0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
+_Last updated: 2026-12-19 (0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 190 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.66.apk` (versionCode 66): the logger,
+and CAN. All 202 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.68.apk` (versionCode 68): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -146,7 +147,9 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.66.apk        latest installable build (0.66, 2026-12-16)
+dist/ZZubiRomerV0.68.apk        latest installable build (0.68, 2026-12-19)
+dist/ZZubiRomerV0.67.apk        0.67 (2026-12-19)
+dist/ZZubiRomerV0.66.apk        0.66 (2026-12-16)
 dist/ZZubiRomerV0.65.apk        0.65 (2026-12-16)
 dist/ZZubiRomerV0.64.apk        0.64 (2026-12-16)
 dist/ZZubiRomerV0.63.apk        0.63 (2026-12-16)
@@ -602,7 +605,10 @@ While a run is armed and not recording, only those are polled, for the highest r
 ## Logs page (`logger/LogFile.kt`, `ui/LogsScreen.kt`, 0.64)
 
 Asked for on 2026-12-16 after comparing with similar apps (MegaLogViewer, Accessport): look through a saved
-log on the phone. The sixth page in the menu (`Tab.LOGS`, icon `AppIcons.LogChart`), after Performance.
+log on the phone. The last page in the menu (`Tab.LOGS`, icon `AppIcons.LogChart`). Since 0.67 the order is Connect, Parameters,
+Dashboard, Performance, Diagnostics, Logs (the user's choice); the pager and the ⋮ menu both follow `Tab.entries`.
+The phone's Back on MAF scaling returns to the log (`BackHandler` in `MafScreen`); the Channels dialog title
+counts the picks ("2/6 picked").
 
 - `LogFile.parse` reads any CSV whose first column is the time ("Time (msec)"; "(s)"/"(sec)" are taken as
   seconds), so RomRaider's logs and the old `romraiderlog_` files open too. Columns "Name (units)"; empty
@@ -645,9 +651,47 @@ in place of the log while `showing` is set.
 - Apply writes through `TableValues.set` and `RomController.edited()`, keeping the old values for Undo. After
   Apply the result isn't worked out again for that ROM image until the logs or settings change, so the same
   logs can't be applied twice by accident.
+- **The user's first real run (2026-12-19, two logs, 20 min, 19,052 of 75,299 readings used, ROM
+  AZ1N100M_68_tipin_load_maf):** closed loop −5 % at 1.2–1.7 V, +3 % around 2.1–2.2 V, open loop −5 to −7 % at
+  3.5–4.1 V. Applied (37 values) and shown as changed in the ROM editor. Pictures in the manual (`maf-*.jpg`).
 - Checked on the emulator with a made-up log with a known error (closed loop +3 % at 1.5 V falling to 0 at
   3.0 V, open loop −2 % at 3.5 V rising 2 %/V: found), Apply (cells marked edited in the ROM editor), Undo,
   and the user's three logs. The ROM on the emulator is a stock AZ1N100M, not the user's tune.
+
+## CAN bus page (`can/`, `ui/CanController.kt`, `ui/CanScreen.kt`, 0.68)
+
+Asked for on 2026-12-19: read the bus to find body functions (A/C, door locks), keep a database of them,
+and send frames to test them. The last page (`Tab.CAN`, icon `AppIcons.CanBus`).
+
+- **Cable:** its own `OpenPort2` session: `ato5 0x800 500000` (raw CAN, 11- and 29-bit IDs), a pass filter
+  with a 4-byte zero mask, then `pollData(0x35)`. Packet body = 4-byte timestamp, 4-byte ID, data. The
+  cable's TX-done/loopback packet types are skipped. Sending: `att5` with the 4-byte ID + data (flag 0x100
+  for 29-bit). The phone's clock times frames, not the cable's timestamp.
+- **Cable sharing:** `LoggerEngine.can.cableBusy` refuses while the logger is connected or a flash runs;
+  `connect()` refuses while the CAN page listens or is starting.
+- **Not tried on the car yet** (only the screens, on the emulator without a cable). The raw CAN channel was
+  so far only used by the flasher, to send.
+- `can/CanCodes.kt`: `CanCode` is a DBC-style signal (Intel `@1` / Motorola `@0`, start bit as in DBC),
+  `raw/value/text/encode`. Saved as CSV (`CanCodesCsv`) in `filesDir/can_codes.csv`; Save/Load CSV for
+  sharing.
+- `can/KnownCan.kt`: known messages, none checked on a GR STI:
+  - comma.ai opendbc (MIT), `dbc/generator/subaru/_subaru_preglobal_2015.dbc` (imported by its 2015 Outback
+    and 2017 Forester files): 0x002, 0x0D0-0x0D4, 0x140, 0x141, 0x144, 0x148, 0x152, 0x282, 0x360, 0x374,
+    0x3D1. Fetched 2026-12-19. The EyeSight/LKAS ones (0x160-0x167, 0x25C, 0x370/371) are left out.
+  - 2016 WRX capture (github.com/afreiday/2016-wrx-can-ids, also amilanir; no licence, facts only):
+    0x375 door locks and doors, 0x281 climate (fan, air to, defrost, auto, A/C, rear demister, recirculate,
+    temperature raw), 0x152 handbrake. Left out where the capture contradicts itself: 0x6D1 odometer
+    formula, 0x282 seatbelt values, 0x152 turn signals, 0x140 pedal bytes, the 0x281 LOW/HIGH temperatures.
+  - The RomRaider forum threads on 2008 STI / 2012 WRX CAN IDs (0x513 wheel speeds; 0x514, 0x600, 0x620)
+    couldn't be read (403).
+- `can/CanBus.kt`: `CanLive` (rows, rates, when each byte changed); `CanFinder` (quiet phase marks noisy
+  bits; act phase keeps each ID's changes; `results()` scores bits by marks with a change within
+  −1.5/+2.5 s, consistency of the value 2.5 s after each label's marks, and changes away from marks);
+  `CanSend` limits (20 frames, 50-2000 ms, 7DF-7EF and 18DAxxxx blocked, refused if 0x140 rpm > 0, needs the
+  parked tick) and `changedAfter` (bytes of other IDs that changed after sending but hadn't in the 1 s before).
+- Hold to send: `detectTapGestures(onPress)` with an `AtomicBoolean` the send loop checks.
+- Possible next steps: the body unit's diagnostic "active tests" (door locks, lights) as the dealer tool
+  does them, once its address is known; graphing a code over time.
 
 ## External sensors (Plugins)
 
@@ -874,6 +918,8 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
   (SHA-256 8CEB4B9E…B903). RomRaider's credits stay in the README and source headers; the bundled
   usb-serial-for-android library is MIT, which is compatible. Versions up to 1.4.4 went out as v2.
   Anyone given the APK is entitled to the source.
+- The CAN bus page's known codes use comma.ai opendbc's Subaru definitions (MIT licence, compatible with the
+  GPL) and facts from a 2016 WRX capture (no licence given; only the IDs and bit meanings are used, credited).
 - The RomRaider project asked that their artwork not be used (2026-12-10), so none of it is in
   ZZubiRomer. Their definition files and the port's code stay, credited, under the GPL.
 

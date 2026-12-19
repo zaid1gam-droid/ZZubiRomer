@@ -234,7 +234,7 @@ fun LogsScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { picking = false },
             confirmButton = { TextButton(onClick = { picking = false }) { Text("Done") } },
-            title = { Text("Channels (up to ${LogViewerController.MAX_SHOWN})") },
+            title = { Text("Channels: ${selected.size}/${LogViewerController.MAX_SHOWN} picked") },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(f.channels.indices.filter { f.channels[it].hasData }) { i ->

@@ -27,6 +27,8 @@ Subarus may work but haven't been tried. See [NOTES.md](NOTES.md) for what has b
 - **Logs page:** open a saved log on the phone, with each channel's graph stacked, a cursor that reads every
   value, pinch zoom and a jump to the next knock, and a MAF scaling tool that works out corrected MAF Sensor
   Scaling values from closed-loop trims or the wideband
+- **CAN bus page:** listen to the OBD port's CAN bus, find what a button changes, keep named codes (with known
+  Subaru messages from comma.ai's opendbc and a 2016 WRX capture built in), and send test frames within safe limits
 - **Performance:** 0-100 km/h, 0-60 mph and quarter-mile timer with a time slip, and a road dyno
   with a dyno sheet, from saved car profiles. Save or share both, and compare up to 4 saved pulls on one chart.
 - **Parameters:** standard, Extended, calculated and switches, filtered to the connected ECU, with

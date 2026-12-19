@@ -18,13 +18,14 @@ but haven't been tried. The screenshots use simulated data.
 8. [Alarms and warnings](#8-alarms-and-warnings)
 9. [Live graphs](#9-live-graphs)
 10. [Recording](#10-recording)
-11. [Diagnostics page](#11-diagnostics-page)
-12. [Performance page](#12-performance-page)
+11. [Performance page](#11-performance-page)
+12. [Diagnostics page](#12-diagnostics-page)
 13. [Logs page](#13-logs-page)
-14. [Saved files](#14-saved-files)
-15. [Skins](#15-skins)
-16. [Troubleshooting](#16-troubleshooting)
-17. [Glossary](#17-glossary)
+14. [CAN bus page](#14-can-bus-page)
+15. [Saved files](#15-saved-files)
+16. [Skins](#16-skins)
+17. [Troubleshooting](#17-troubleshooting)
+18. [Glossary](#18-glossary)
 
 ## 1. Safety
 
@@ -76,12 +77,12 @@ next to RR Logger and starts with default settings. Load your old profile with *
 5. Find the log in the phone's `Download/ZZubiRomer` folder.
 6. When you're done, press **Disconnect** on the Connect page before unplugging the cable.
 
-**Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Diagnostics**,
-**Performance** and **Logs**. **Skins** is below them. Or **swipe left or right** to go to the next or previous page. With the
+**Moving around:** tap **⋮** for the app's pages: **Connect**, **Parameters**, **Dashboard**, **Performance**,
+**Diagnostics**, **Logs** and **CAN bus**. **Skins** is below them. Or **swipe left or right** to go to the next or previous page. With the
 phone upright, the page's icon and name are under the logo. Swiping doesn't change the page while a ROM map,
 **Flash…** or **Read from ECU…** is open, or when you drag on a graph.
 
-<img src="docs/images/menu.jpg" width="280" alt="The menu open, with the five pages and Skins">
+<img src="docs/images/menu.jpg" width="280" alt="The menu open, with the pages and Skins">
 
 ## 5. Connect page
 
@@ -404,7 +405,150 @@ Things to know:
   rows. For up to about half a second after the car restarts, they can be from before the stop.
 - Volumetric Efficiency can spike when the engine stops or the throttle opens suddenly.
 
-## 11. Diagnostics page
+## 11. Performance page
+
+<img src="docs/images/performance.jpg" width="280" alt="Performance page">
+
+A timer for 0-100 km/h, 0-60 mph and the quarter mile, and a road dyno. Both work out their
+results from the ECU's own readings, so they're estimates, not official times or a chassis dyno.
+
+**Use them on a track or a closed road only, and let a passenger handle the phone.**
+
+Not connected? **Connect first.** shows under the timer's and the Road dyno's headings, with a **Connect**
+button that connects with the connection chosen on the Connect page, so you needn't leave the page.
+
+While a run is armed, the app reads only what it needs (speed, rpm, throttle, intake temperature,
+air pressure, A/F and boost) so readings come as often as possible.
+
+**Recording at the same time:** if you're recording, the app reads all your ticked parameters as
+well, so the timer and dyno get fewer readings:
+- **Timer:** fewer readings make the times less precise. The time slip shows how many readings a
+  second it got. Many is best; under about 20 a second, treat the times as rough.
+- **Dyno:** fewer readings give fewer points along the curve, so it's more jagged and the peaks are
+  less certain.
+
+For the most accurate results, stop recording first. If you want a log of the run too, tick only a
+few standard parameters, for example knock, timing and A/F, and leave Extended ones off.
+
+### Car
+
+The dyno needs the car's details, so it can turn rpm into road speed and acceleration into power.
+**Impreza WRX STI 2014** is set up already.
+
+- **Change** picks another car.
+- **Edit** changes this one.
+- **New** starts a copy you can rename and change.
+
+| Setting | Notes |
+|---|---|
+| **Weight** | With driver, passenger and fuel, in kg. This matters most: 10 % too heavy reads 10 % too much power. |
+| **Tyre size** | As on the tyre, e.g. 245/40R18. |
+| **Gear ratios** | 1st to top, separated by spaces. |
+| **Final drive** | e.g. 3.900. |
+| **Drag coefficient, frontal area, rolling resistance** | Air and tyre drag. The defaults suit an Impreza. |
+| **Drivetrain loss** | Used only for the engine estimate under the chart, e.g. 20 %. |
+
+Car profiles are saved with your profile (see [Profile](#profile)), so they move with it to another
+phone.
+
+### Timer
+
+1. Press **Arm**.
+2. Stop the car. The timer waits until it reads 0 km/h.
+3. Launch. Timing starts as the car moves.
+
+It stops at the quarter mile, when the car slows down, or after 60 seconds. A run that ends early
+still shows the marks it reached.
+
+<img src="docs/images/timeslip.jpg" width="260" alt="Time slip">
+
+The time slip shows:
+- **60', 330', 1/8 mile, 1000', 1/4 mile:** elapsed times, from a 1 ft rollout as at a drag strip.
+- **1/8 and 1/4 MPH:** trap speeds, the average over the last 66 ft.
+- **0-60 mph and 0-100 km/h:** from when the car moves, without rollout.
+
+The ECU reports speed in whole km/h and reads the wheels, so a spinning tyre makes the car look
+faster than it is. Expect the times to be within a tenth or two of a timing slip.
+
+### Road dyno
+
+<img src="docs/images/road-dyno.jpg" width="280" alt="The Road dyno card, with the gear, the A/F source and the units">
+
+1. Choose a gear, or leave **Auto** to work it out from rpm and speed. 3rd or 4th is best: lower
+   gears are over too quickly.
+2. Press **Arm**.
+3. Slow to about 2500 rpm, then hold full throttle to near the limiter, and lift.
+
+The pull starts when the accelerator pedal is at 90 % or more, and ends when you lift, or when the
+revs drop (clutch, a shift or wheelspin). Any time held on the rev limiter is left out.
+
+The app watches the **pedal**, not the throttle plate. On a drive-by-wire Subaru the ECU opens the
+plate fully with the pedal only part-way down, then moves it on its own during a pull, so the plate
+doesn't show what your foot is doing. (On an ECU without a pedal reading it falls back to the plate.)
+
+If a pull can't be worked out, the reason shows on the Road dyno card, and the Log on the Connect page
+says why it ended. **Save readings** saves what was read, as `zzubiromerPull_yyyyMMdd-HHmmss.csv`, so
+you can look at it or send it for checking.
+
+<img src="docs/images/dyno.jpg" width="600" alt="Dyno sheet">
+
+The sheet shows wheel power (red) and torque (blue) by rpm, with peaks marked by dots and their
+figures above the chart, and A/F and boost below when they're available. The A/F panel's title says
+where its figures came from. Under the chart is an
+engine estimate, using the drivetrain loss. Once a sheet is saved the button reads **Saved**;
+**Share** then sends the saved files instead of making a copy.
+
+- **A/F ratio from** appears when a wideband plugin is turned on (see Plugins on the Connect page).
+  Choose the wideband rather than the **ECU front sensor**: the front sensor can't read richer than
+  about 11.1, so under boost it shows a flat line at that figure instead of the real mixture. The
+  wideband doesn't need to be ticked on the Parameters page. If its plugin is turned off, **Arm**
+  says so.
+- **kW and Nm** switches units from hp and lb-ft.
+- **SAE correction** corrects to standard air (25 °C, 99 kPa) using intake temperature and air
+  pressure. It lets runs on hot and cold days be compared.
+
+For the best results:
+- Use a flat, straight road on a calm day.
+- Do a run each way, and average them, to cancel slope and wind.
+- Keep the tyre pressures right, and the weight accurate.
+
+### Save and Share
+
+**Save** writes the picture and a CSV file of the readings to `Download/ZZubiRomer/performance`.
+**Share** saves them too, then sends the picture, for example to WhatsApp or email.
+**Open** shows the files in `Download/ZZubiRomer/performance`. Tap one to open it: a picture opens in
+the gallery, a CSV in a spreadsheet app. There's also an **Open** button at the bottom of the screen,
+so the folder can be opened before a run.
+
+### Compare pulls
+
+Put up to 4 saved pulls on one chart: before and after a change to the tune, or a run each way on the
+same road.
+
+| Three pulls and their average | Sideways, closer |
+|---|---|
+| <img src="docs/images/compare-pulls.jpg" width="240" alt="Compare pulls with three pulls, the average on"> | <img src="docs/images/compare-sheet.jpg" width="480" alt="Two pulls and their average, with peaks and the change from the base"> |
+
+1. Under **Compare pulls** on the Road dyno card, press **Compare…**.
+2. Pick the `zzubiromerDyno_….csv` files from `Download/ZZubiRomer/performance` (press and hold the first
+   one to pick several). These are saved with each dyno sheet; the pictures can't be compared.
+3. **Add pull…** adds more, up to 4. **Remove** takes one off; **Close** clears them all.
+
+The chart shows power in red and torque in blue, as on the sheet. The newest pull is a solid line, and older
+ones are dashed, dotted, then dash-dot. Under the chart, each pull has its peaks and how much more (green)
+or less (red) it made than the oldest, which is marked **base**.
+
+**Average** adds the pulls averaged, as a wide pale band, over the rpm all of them reached. A run each way
+on the same road, averaged, cancels out most of the wind and slope.
+
+**Save picture** saves the sheet as `zzubiromerCompare_….png` in `Download/ZZubiRomer/performance`, and
+**Share** sends it. The **kW and Nm** switch changes its units. If the pulls used different corrections
+(SAE and uncorrected), the sheet says so: they don't compare like with like.
+
+Dyno sheets saved before 0.64 have no date inside them; the date in their file name is used, so don't
+rename them.
+
+## 12. Diagnostics page
 
 | Codes and learning values | Learning values read |
 |---|---|
@@ -678,146 +822,6 @@ with boot-mode recovery ready:
 6. The phone with the screen off, another app in front and a low phone battery during a write.
 7. The kernel built from FastECU-kernels' source matching the included binary.
 
-## 12. Performance page
-
-<img src="docs/images/performance.jpg" width="280" alt="Performance page">
-
-A timer for 0-100 km/h, 0-60 mph and the quarter mile, and a road dyno. Both work out their
-results from the ECU's own readings, so they're estimates, not official times or a chassis dyno.
-
-**Use them on a track or a closed road only, and let a passenger handle the phone.**
-
-While a run is armed, the app reads only what it needs (speed, rpm, throttle, intake temperature,
-air pressure, A/F and boost) so readings come as often as possible.
-
-**Recording at the same time:** if you're recording, the app reads all your ticked parameters as
-well, so the timer and dyno get fewer readings:
-- **Timer:** fewer readings make the times less precise. The time slip shows how many readings a
-  second it got. Many is best; under about 20 a second, treat the times as rough.
-- **Dyno:** fewer readings give fewer points along the curve, so it's more jagged and the peaks are
-  less certain.
-
-For the most accurate results, stop recording first. If you want a log of the run too, tick only a
-few standard parameters, for example knock, timing and A/F, and leave Extended ones off.
-
-### Car
-
-The dyno needs the car's details, so it can turn rpm into road speed and acceleration into power.
-**Impreza WRX STI 2014** is set up already.
-
-- **Change** picks another car.
-- **Edit** changes this one.
-- **New** starts a copy you can rename and change.
-
-| Setting | Notes |
-|---|---|
-| **Weight** | With driver, passenger and fuel, in kg. This matters most: 10 % too heavy reads 10 % too much power. |
-| **Tyre size** | As on the tyre, e.g. 245/40R18. |
-| **Gear ratios** | 1st to top, separated by spaces. |
-| **Final drive** | e.g. 3.900. |
-| **Drag coefficient, frontal area, rolling resistance** | Air and tyre drag. The defaults suit an Impreza. |
-| **Drivetrain loss** | Used only for the engine estimate under the chart, e.g. 20 %. |
-
-Car profiles are saved with your profile (see [Profile](#profile)), so they move with it to another
-phone.
-
-### Timer
-
-1. Press **Arm**.
-2. Stop the car. The timer waits until it reads 0 km/h.
-3. Launch. Timing starts as the car moves.
-
-It stops at the quarter mile, when the car slows down, or after 60 seconds. A run that ends early
-still shows the marks it reached.
-
-<img src="docs/images/timeslip.jpg" width="260" alt="Time slip">
-
-The time slip shows:
-- **60', 330', 1/8 mile, 1000', 1/4 mile:** elapsed times, from a 1 ft rollout as at a drag strip.
-- **1/8 and 1/4 MPH:** trap speeds, the average over the last 66 ft.
-- **0-60 mph and 0-100 km/h:** from when the car moves, without rollout.
-
-The ECU reports speed in whole km/h and reads the wheels, so a spinning tyre makes the car look
-faster than it is. Expect the times to be within a tenth or two of a timing slip.
-
-### Road dyno
-
-<img src="docs/images/road-dyno.jpg" width="280" alt="The Road dyno card, with the gear, the A/F source and the units">
-
-1. Choose a gear, or leave **Auto** to work it out from rpm and speed. 3rd or 4th is best: lower
-   gears are over too quickly.
-2. Press **Arm**.
-3. Slow to about 2500 rpm, then hold full throttle to near the limiter, and lift.
-
-The pull starts when the accelerator pedal is at 90 % or more, and ends when you lift, or when the
-revs drop (clutch, a shift or wheelspin). Any time held on the rev limiter is left out.
-
-The app watches the **pedal**, not the throttle plate. On a drive-by-wire Subaru the ECU opens the
-plate fully with the pedal only part-way down, then moves it on its own during a pull, so the plate
-doesn't show what your foot is doing. (On an ECU without a pedal reading it falls back to the plate.)
-
-If a pull can't be worked out, the reason shows on the Road dyno card, and the Log on the Connect page
-says why it ended. **Save readings** saves what was read, as `zzubiromerPull_yyyyMMdd-HHmmss.csv`, so
-you can look at it or send it for checking.
-
-<img src="docs/images/dyno.jpg" width="600" alt="Dyno sheet">
-
-The sheet shows wheel power (red) and torque (blue) by rpm, with peaks marked by dots and their
-figures above the chart, and A/F and boost below when they're available. The A/F panel's title says
-where its figures came from. Under the chart is an
-engine estimate, using the drivetrain loss. Once a sheet is saved the button reads **Saved**;
-**Share** then sends the saved files instead of making a copy.
-
-- **A/F ratio from** appears when a wideband plugin is turned on (see Plugins on the Connect page).
-  Choose the wideband rather than the **ECU front sensor**: the front sensor can't read richer than
-  about 11.1, so under boost it shows a flat line at that figure instead of the real mixture. The
-  wideband doesn't need to be ticked on the Parameters page. If its plugin is turned off, **Arm**
-  says so.
-- **kW and Nm** switches units from hp and lb-ft.
-- **SAE correction** corrects to standard air (25 °C, 99 kPa) using intake temperature and air
-  pressure. It lets runs on hot and cold days be compared.
-
-For the best results:
-- Use a flat, straight road on a calm day.
-- Do a run each way, and average them, to cancel slope and wind.
-- Keep the tyre pressures right, and the weight accurate.
-
-### Save and Share
-
-**Save** writes the picture and a CSV file of the readings to `Download/ZZubiRomer/performance`.
-**Share** saves them too, then sends the picture, for example to WhatsApp or email.
-**Open** shows the files in `Download/ZZubiRomer/performance`. Tap one to open it: a picture opens in
-the gallery, a CSV in a spreadsheet app. There's also an **Open** button at the bottom of the screen,
-so the folder can be opened before a run.
-
-### Compare pulls
-
-Put up to 4 saved pulls on one chart: before and after a change to the tune, or a run each way on the
-same road.
-
-| Three pulls and their average | Sideways, closer |
-|---|---|
-| <img src="docs/images/compare-pulls.jpg" width="240" alt="Compare pulls with three pulls, the average on"> | <img src="docs/images/compare-sheet.jpg" width="480" alt="Two pulls and their average, with peaks and the change from the base"> |
-
-1. Under **Compare pulls** on the Road dyno card, press **Compare…**.
-2. Pick the `zzubiromerDyno_….csv` files from `Download/ZZubiRomer/performance` (press and hold the first
-   one to pick several). These are saved with each dyno sheet; the pictures can't be compared.
-3. **Add pull…** adds more, up to 4. **Remove** takes one off; **Close** clears them all.
-
-The chart shows power in red and torque in blue, as on the sheet. The newest pull is a solid line, and older
-ones are dashed, dotted, then dash-dot. Under the chart, each pull has its peaks and how much more (green)
-or less (red) it made than the oldest, which is marked **base**.
-
-**Average** adds the pulls averaged, as a wide pale band, over the rpm all of them reached. A run each way
-on the same road, averaged, cancels out most of the wind and slope.
-
-**Save picture** saves the sheet as `zzubiromerCompare_….png` in `Download/ZZubiRomer/performance`, and
-**Share** sends it. The **kW and Nm** switch changes its units. If the pulls used different corrections
-(SAE and uncorrected), the sheet says so: they don't compare like with like.
-
-Dyno sheets saved before 0.64 have no date inside them; the date in their file name is used, so don't
-rename them.
-
 ## 13. Logs page
 
 Look through a saved recording on the phone, without a computer.
@@ -829,7 +833,7 @@ Look through a saved recording on the phone, without a computer.
 1. Press **Open…** and pick a log from `Download/ZZubiRomer`: a `zzubiromerLog_….csv`, a `romraiderlog_….csv`
    from before 0.63, or a log from RomRaider.
 2. Up to four channels are picked to start: engine speed, boost, a wideband and feedback knock, if the log
-   has them. Tap a channel's name to take it off, or **Channels…** to choose up to 6.
+   has them. Tap a channel's name to take it off, or **Channels…** to choose up to 6; its title counts them, e.g. **2/6 picked**.
 
 Each channel gets its own graph, one above the other, on its own scale, sharing one time line.
 
@@ -850,7 +854,11 @@ them. The log stays open while you use other pages.
 Works out how far the **MAF Sensor Scaling** table is off at each MAF voltage, from your logs, and can put
 the corrected values into the ROM open in the ROM editor. Press **MAF scaling…** (sideways) or **MAF…**
 (upright) under the graphs. The log open on the Logs page is used; **Add log…** adds more, and the more
-driving they cover, the better.
+driving they cover, the better. **‹ Back to the log**, or the phone's Back, returns to the graphs.
+
+| Logs and readings | Both: closed loop and wideband |
+|---|---|
+| <img src="docs/images/maf-top.jpg" width="240" alt="MAF scaling with two logs, the ROM open and Closed loop picked"> | <img src="docs/images/maf-both.jpg" width="240" alt="Both: blue closed-loop dots at low voltage, orange wideband dots at high, and the green line of changes"> |
 
 **Readings from:**
 
@@ -883,9 +891,83 @@ it is. **Smooth** evens the changes out over neighbouring voltages; **Limit ±5 
 until it's within about ±2 %. After Apply the table keeps showing that step: the same logs mustn't be used
 twice. **Save CSV** saves the results as `zzubiromerMaf_….csv`. Nothing goes to the ECU from here.
 
+| The table and Apply | After Apply | In the ROM editor |
+|---|---|---|
+| <img src="docs/images/maf-table.jpg" width="200" alt="The table of voltages with readings, change, now and new, then Smooth, Limit and Apply"> | <img src="docs/images/maf-applied.jpg" width="200" alt="Applied, with Undo, Save CSV and the message"> | <img src="docs/images/maf-rom.jpg" width="200" alt="Mass Airflow / Engine Load with MAF Sensor Scaling marked changed"> |
+
 Without a ROM open, the tool still shows the changes, at a spread of voltages, but can't apply them.
 
-## 14. Saved files
+## 14. CAN bus page
+
+Listen to the car's CAN bus, find what a button or switch changes on it, keep what you find as named codes,
+and send test frames. The OpenPort talks on the OBD port's CAN bus (pins 6 and 14, 500 kbit/s), which on a
+2008-2014 Impreza carries the engine, transmission, VDC/ABS, steering angle, cluster and body unit (BIU).
+
+The logger and this page can't use the cable at the same time: **Disconnect** on the Connect page first, and
+press **Stop** here before connecting the logger again.
+
+Press **Listen** with the ignition on. The top line shows how many frames a second come in, and how many IDs.
+
+**What to expect:** status shows up well: doors, lights, brake, speed, rpm, the A/C request. Making things
+happen by sending is harder. Door locks are wired to the body unit, so there may be no message that locks
+them, and a module that sends an ID keeps sending its own, so a copy you send may only flicker. The dealer
+tool works doors through the body unit's diagnostics instead; this page doesn't do that.
+
+### Live
+
+One row per ID: how many times a second it comes, and its 8 bytes. Bytes that changed in the last second are
+highlighted. Under an ID, your codes and the known ones say what its bytes mean, e.g.
+`Engine speed: 850 rpm`.
+
+- **Pause** freezes the list; **Changing only** shows only IDs that changed in the last 2 s.
+- **Record** saves every frame to `Download/ZZubiRomer/can/zzubiromerCan_….csv` (time, Rx or Tx, ID,
+  length, bytes) when you press **Stop**. Frames sent from the Send tab are in it too, marked Tx.
+- Tap a row to put that frame on the Send tab.
+
+### Find
+
+1. **Quiet:** press **Start** and touch nothing for 5 s. Whatever changes then (engine speed, counters,
+   clocks) is noise and is left out.
+2. **Press and mark:** use the car's button and tap the matching button in the app at the same moment. Name
+   them to suit, e.g. **Lock** and **Unlock**. Do it at least 3 times each way, a few seconds apart.
+
+The list shows the bits that changed near your marks, best first: **6/6 marks** (changed every time),
+**same each time** (the same value after each Lock, and after each Unlock), and no changes in between.
+**Save…** keeps one as a code, with its values named after your buttons.
+
+Bytes and bits count from 0: byte 0 is the first byte, bit 0 the 01 bit of a byte. A code's **start bit** is
+byte × 8 + bit.
+
+### Codes
+
+**Your codes** are kept on the phone. Each has a name, ID, start bit and length, and optionally a factor,
+offset and unit, value names (e.g. `0=Locked; 1=Unlocked`), notes, and **Works on this car**. **Save CSV**
+puts a copy in `Download/ZZubiRomer/can` to share or edit in a spreadsheet; **Load CSV…** adds the codes from one.
+
+**Known Subaru codes** are what others have worked out on similar Subarus: comma.ai's opendbc (2015 Outback,
+2017 Forester) and a 2016 WRX capture. They include speed, wheel speeds, rpm, pedal, brake, gear, cruise
+buttons, lights, indicators, seatbelt, temperatures, doors, door locks and climate control. **None are
+checked on a 2014 STI**: the IDs and bits may differ. **On this bus** shows only the IDs your car sends. Check
+one against the car, then **Copy** it to your codes and tick **Works on this car**.
+
+### Send
+
+**Only with the engine off and the car parked, ignition on.** Frames sent here reach every module on the bus.
+
+1. Tick **Engine off, car parked**.
+2. Enter the ID and up to 8 bytes in hex, or tap a row on Live. For an ID with named values (yours or known),
+   tap a value, e.g. **unlocked**, to set those bits in the frame.
+3. Set how many frames (up to 20) and how far apart (50 ms or more).
+4. **Hold to send.** It sends while you hold, up to that many frames; let go to stop early.
+
+The **Sent** list shows each send and, 1.5 s later, which other bytes on the bus changed that hadn't been
+changing just before: what the frame may have done.
+
+Sending is refused when: the box isn't ticked; the engine is running (0x140 reports rpm above 0); the ID is
+an OBD or ECU diagnostic one (7DF-7EF, used for logging and flashing); or there are more than 20 frames or
+less than 50 ms between them.
+
+## 15. Saved files
 
 Everything is saved in the phone's `Download/ZZubiRomer` folder.
 
@@ -902,17 +984,19 @@ Everything is saved in the phone's `Download/ZZubiRomer` folder.
 | `performance/zzubiromerPull_yyyyMMdd-HHmmss.csv` | The readings of a pull, saved with **Save readings** |
 | `performance/zzubiromerCompare_yyyyMMdd-HHmmss.png` | A compare sheet of saved pulls |
 | `zzubiromerMaf_yyyyMMdd-HHmmss.csv` | MAF scaling results |
+| `can/zzubiromerCan_yyyyMMdd_HHmmss.csv` | A CAN bus recording: time, Rx or Tx, ID, length, bytes |
+| `can/zzubiromerCanCodes_yyyyMMdd-HHmmss.csv` | Your CAN codes, saved to share or edit |
 
 Uninstalling the app doesn't delete them.
 
-## 15. Skins
+## 16. Skins
 
 <img src="docs/images/sti.jpg" width="280" alt="WRX STI skin">
 
 Tap **⋮**, then **Skins**, to choose **Default**, **Subaru**, **Subaru WRX** or **Subaru
 WRX STI**.
 
-## 16. Troubleshooting
+## 17. Troubleshooting
 
 | Problem | What to try |
 |---|---|
@@ -939,7 +1023,7 @@ WRX STI**.
 If a problem keeps coming back, copy the Log **before** replugging the cable. It records what the
 app tried.
 
-## 17. Glossary
+## 18. Glossary
 
 | Term | Meaning |
 |---|---|

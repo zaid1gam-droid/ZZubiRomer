@@ -108,4 +108,22 @@ internal object AppIcons {
                 moveTo(6.5f, 16f); lineTo(10f, 11.5f); lineTo(13f, 14f); lineTo(19.5f, 6f)
             }
         }.build()
+    }
+
+    /** The CAN bus: two wires with three modules hanging off them. */
+    val CanBus: ImageVector by lazy {
+        ImageVector.Builder("CanBus", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(2.5f, 14f); lineTo(21.5f, 14f)
+                moveTo(2.5f, 18f); lineTo(21.5f, 18f)
+                moveTo(6f, 9f); lineTo(6f, 14f)
+                moveTo(12f, 9f); lineTo(12f, 18f)
+                moveTo(18f, 9f); lineTo(18f, 14f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(3.5f, 3.5f); lineTo(8.5f, 3.5f); lineTo(8.5f, 9f); lineTo(3.5f, 9f); close()
+                moveTo(9.5f, 3.5f); lineTo(14.5f, 3.5f); lineTo(14.5f, 9f); lineTo(9.5f, 9f); close()
+                moveTo(15.5f, 3.5f); lineTo(20.5f, 3.5f); lineTo(20.5f, 9f); lineTo(15.5f, 9f); close()
+            }
+        }.build()
     }}

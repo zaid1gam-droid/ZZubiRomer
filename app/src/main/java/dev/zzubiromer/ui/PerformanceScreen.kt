@@ -80,6 +80,18 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     val compareAvg by perf.compareAverage.collectAsStateWithLifecycle()
     val pickRuns = rememberLauncherForActivityResult(PickDynoRuns()) { perf.addCompare(it) }
     val online = conn is ConnState.Connected
+    val protocol by vm.protocol.collectAsStateWithLifecycle()
+    // Not connected: say so under the card's heading, with a button to connect from here.
+    val connectFirst: @Composable () -> Unit = {
+        if (!online) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+            Text("Connect first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+            when (conn) {
+                is ConnState.Connecting -> Button(enabled = false, onClick = {}) { Text("Connecting…") }
+                is ConnState.Waiting -> Unit
+                else -> Button(enabled = protocol != null, onClick = { vm.connect() }) { Text(if (conn is ConnState.Failed) "Retry" else "Connect") }
+            }
+        }
+    }
     var editing by remember { mutableStateOf<CarProfile?>(null) }
     var creating by remember { mutableStateOf(false) }
     val car = cars.firstOrNull { it.name == carName } ?: cars.first()
@@ -147,12 +159,12 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
         SectionCard("0-100 km/h · 0-60 mph · quarter mile", action = {
             Button(enabled = online && live.mode == PerfMode.NONE, onClick = { perf.armTimer(supported) }) { Text("Arm") }
         }) {
+            connectFirst()
             Text(
                 "Arm, stop the car, then launch. Timing starts as the car moves and ends at the quarter mile, or when " +
                     "the car slows down. Speed comes from the ECU. The strip times use a 1 ft rollout, as at a drag strip.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (!online) Text("Connect first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             slip?.let { r ->
                 Spacer(Modifier.height(8.dp))
                 val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, r, carName) {
@@ -171,6 +183,7 @@ fun PerformanceScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
         SectionCard("Road dyno", action = {
             Button(enabled = online && live.mode == PerfMode.NONE, onClick = { perf.armDyno(supported, pluginsOn) }) { Text("Arm") }
         }) {
+            connectFirst()
             Text(
                 "Arm, pick a gear (3rd or 4th is best), slow to about 2500 rpm, then hold full throttle to near the " +
                     "limiter and lift. Use a flat road with no wind; a run each way and averaging them helps. Full throttle " +

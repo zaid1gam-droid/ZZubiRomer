@@ -277,6 +277,18 @@ class LoggerEngine(private val app: Application) {
     /** The Logs page: a saved recording, opened to look through. */
     val logs by lazy { LogViewerController(app, scope) }
 
+    /** The CAN bus page: listening to the bus, finding codes, sending test frames. Not while the logger or a flash has the cable. */
+    val can by lazy {
+        CanController(app, scope, cableBusy = {
+            when {
+                flash.running.value -> "A flash is running: the CAN bus page can't use the cable until it ends."
+                _conn.value is ConnState.Connected || _conn.value is ConnState.Connecting || _conn.value is ConnState.Waiting ->
+                    "The logger has the cable. Disconnect on the Connect page first."
+                else -> null
+            }
+        }, log = ::log)
+    }
+
     /** The MAF scaling tool, opened from the Logs page. */
     val maf by lazy { MafController(app, scope, rom, logs.file) }
 
@@ -774,6 +786,10 @@ class LoggerEngine(private val app: Application) {
     fun connect() {
         if (_conn.value is ConnState.Connecting || _conn.value is ConnState.Connected || _conn.value is ConnState.Waiting) return
         if (flash.running.value) { log("A flash is running: the logger can't use the cable until it ends"); return }
+        if (can.listening || can.state.value is CanController.State.Starting) {
+            _conn.value = ConnState.Failed("The CAN bus page is listening. Press Stop there first.")
+            return
+        }
         val protocol = _protocol.value ?: run { log("No definition loaded"); return }
         val kind = _linkKind.value
         scope.launch {

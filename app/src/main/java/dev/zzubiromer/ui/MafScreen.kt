@@ -3,6 +3,7 @@ package dev.zzubiromer.ui
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -267,6 +268,8 @@ fun MafScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     val busy by maf.busy.collectAsStateWithLifecycle()
     val addLogs = rememberLauncherForActivityResult(PickLogs()) { maf.addLogs(it) }
     var filtering by remember { mutableStateOf(false) }
+    // The phone's Back goes back to the log, like the button at the top.
+    BackHandler { maf.hide() }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
