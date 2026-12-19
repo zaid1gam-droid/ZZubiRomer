@@ -4,7 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +36,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,11 +92,11 @@ fun CanScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
                 val (text, color) = when (val s = state) {
                     CanController.State.Off -> "Not listening" to MaterialTheme.colorScheme.onSurface
                     is CanController.State.Starting -> s.text to MaterialTheme.colorScheme.tertiary
-                    CanController.State.Listening -> "Listening · ${String.format(Locale.US, "%,d", rate)} frames/s · ${rows.size} IDs" to MaterialTheme.colorScheme.primary
+                    CanController.State.Listening -> if (rate == 0) "Listening · nothing coming in. Is the ignition on and the cable plugged in?" to MaterialTheme.colorScheme.error else "Listening · ${String.format(Locale.US, "%,d", rate)} frames/s · ${rows.size} IDs" to MaterialTheme.colorScheme.primary
                     is CanController.State.Failed -> s.text to MaterialTheme.colorScheme.error
                 }
                 Text(text, color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                if (!compact) Text("OBD port CAN bus, 500 kbit/s. The logger can't run at the same time.", style = MaterialTheme.typography.bodySmall)
+                if (!compact) Text("OBD port CAN bus, 500 kbit/s. Listening disconnects the logger.", style = MaterialTheme.typography.bodySmall)
             }
             when (state) {
                 CanController.State.Listening -> OutlinedButton(onClick = { can.stop() }) { Text("Stop") }
@@ -284,7 +287,7 @@ private fun CodesTab(can: CanController, rows: List<CanRow>, modifier: Modifier,
         }) {
             Text(
                 "Worked out by others on similar Subarus (comma.ai's opendbc for 2015 Outback / 2017 Forester, and a 2016 WRX " +
-                    "capture), not checked on your car. Check one against the car, then Copy it to your codes and tick Works on this car.",
+                    "capture). ✓ = seen working on a 2014 EDM STI; the rest are unchecked. Check one against the car, then Copy it to your codes and tick Works on this car.",
                 style = MaterialTheme.typography.bodySmall,
             )
             KnownCan.codes.groupBy { it.id }.forEach { (id, list) ->
@@ -294,7 +297,7 @@ private fun CodesTab(can: CanController, rows: List<CanRow>, modifier: Modifier,
                     "${CanHex.id(id)} · ${list.first().message}" + if (data == null && can.listening) " · not on this bus" else "",
                     fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp),
                 )
-                list.forEach { c -> CodeRow(c, data, mine = false, onEdit = { editing = c.copy(source = c.source) to null }, onSend = onSend) }
+                list.forEach { c -> CodeRow(c, data, mine = false, onEdit = { editing = c.copy(checked = false) to null }, onSend = onSend) }
             }
         }
     }
@@ -310,7 +313,7 @@ private fun CodeRow(c: CanCode, data: ByteArray?, mine: Boolean, onEdit: () -> U
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
-                (if (mine) "${CanHex.id(c.id)} · " else "") + c.name + (if (mine && c.checked) "  ✓" else ""),
+                (if (mine) "${CanHex.id(c.id)} · " else "") + c.name + (if (c.checked) "  ✓" else ""),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
@@ -413,13 +416,12 @@ private fun SendTab(can: CanController, id: String, onId: (String) -> Unit, data
     val sent by can.sent.collectAsStateWithLifecycle()
     val sending by can.sending.collectAsStateWithLifecycle()
     val codes by can.codes.collectAsStateWithLifecycle()
-    var count by rememberSaveable { mutableStateOf(5) }
     var interval by rememberSaveable { mutableStateOf(100L) }
     var parked by rememberSaveable { mutableStateOf(false) }
     val holding = remember { AtomicBoolean(false) }
     val parsedId = CanHex.parseId(id)
     val parsedData = CanHex.parseBytes(data)
-    val problem = CanSend.problem(parsedId, parsedData, count, interval, parked, can.rpm())
+    val problem = CanSend.problem(parsedId, parsedData, interval, parked, can.rpm())
 
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp)).padding(10.dp)) {
@@ -456,43 +458,58 @@ private fun SendTab(can: CanController, id: String, onId: (String) -> Unit, data
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Frames", Modifier.width(64.dp))
-            OutlinedButton(onClick = { count = (count - 1).coerceAtLeast(1) }) { Text("−") }
-            Text("$count", Modifier.width(32.dp), fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = { count = (count + 1).coerceAtMost(CanSend.MAX_FRAMES) }) { Text("+") }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Every", Modifier.width(64.dp))
             OutlinedButton(onClick = { interval = (interval - 50).coerceAtLeast(CanSend.MIN_INTERVAL_MS) }) { Text("−") }
             Text("$interval ms", Modifier.width(72.dp), fontWeight = FontWeight.Bold)
             OutlinedButton(onClick = { interval = (interval + 50).coerceAtMost(CanSend.MAX_INTERVAL_MS) }) { Text("+") }
         }
-        val ready = problem == null && can.listening && !sending
+        val canSend = problem == null && can.listening
+        val ready = canSend && !sending
+        // The gesture outlives recompositions: restarting it when sending starts would lose the release.
+        val press by rememberUpdatedState {
+            if (ready) {
+                holding.set(true)
+                can.send(parsedId!!, parsedData!!, interval, parked) { holding.get() }
+            }
+        }
+        DisposableEffect(Unit) { onDispose { holding.set(false) } }
+        if (parsedId != null && parsedData != null) can.data(parsedId)?.let { now ->
+            if (CanSend.sameAsCar(parsedData, now, (codes + KnownCan.codes).filter { it.id == parsedId })) Text(
+                "This says the same as the car's own ${CanHex.id(parsedId)} now, so sending it shouldn't change anything. Change a value first.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+            )
+        }
         Box(
             Modifier.fillMaxWidth()
-                .background(if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp))
-                .pointerInput(ready, id, data, count, interval, parked) {
-                    detectTapGestures(onPress = {
-                        if (!ready) return@detectTapGestures
-                        holding.set(true)
-                        can.send(parsedId!!, parsedData!!, count, interval, parked) { holding.get() }
-                        tryAwaitRelease()
-                        holding.set(false)
-                    })
+                .background(if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp))
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        press()
+                        try {
+                            // Taking every move keeps the page from scrolling or swiping away under the finger.
+                            do {
+                                val e = awaitPointerEvent()
+                                e.changes.forEach { it.consume() }
+                            } while (e.changes.any { it.pressed })
+                        } finally {
+                            holding.set(false)
+                        }
+                    }
                 }
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 if (sending) "Sending…" else "Hold to send",
-                color = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold,
+                color = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold,
             )
         }
         Text(
             when {
                 !can.listening -> "Press Listen first: sending uses the cable, and the list shows what changes."
                 problem != null -> problem
-                else -> "Sends while held, up to $count frame(s) $interval ms apart. Let go to stop early."
+                else -> "Sends every $interval ms while held, for up to ${CanSend.MAX_HOLD_MS / 1000} s. Let go to stop; a quick tap sends one or two frames."
             },
             style = MaterialTheme.typography.bodySmall,
             color = if (problem != null || !can.listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,

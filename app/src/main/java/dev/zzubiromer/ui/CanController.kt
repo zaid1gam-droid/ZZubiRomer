@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,18 +33,22 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The CAN bus page: listens to every frame on the OBD port's CAN bus through the OpenPort 2.0 (J2534 raw CAN,
  * 500 kbit/s, a filter that lets everything through), finds the bits that follow a button, keeps the codes
  * found, and sends test frames within [CanSend]'s limits.
  *
- * [cableBusy] says why the cable can't be used (the logger or a flash has it), or null.
+ * [cableBusy] says why the cable can't be used (a flash has it), or null. If [loggerActive], [freeCable]
+ * disconnects the logger before listening starts.
  */
 class CanController(
     private val app: Application,
     private val scope: CoroutineScope,
     private val cableBusy: () -> String?,
+    private val loggerActive: () -> Boolean,
+    private val freeCable: suspend () -> Unit,
     private val log: (String) -> Unit,
 ) {
     sealed class State {
@@ -97,7 +102,11 @@ class CanController(
     private var recordStart = 0L
     private var recorded = 0L
 
-    private var op: OpenPort2? = null
+    @Volatile private var op: OpenPort2? = null
+
+    /** The cable's own reports of frames sent, since the last send began: "done" packets and echoes. */
+    private val txDone = AtomicInteger()
+    private val txEcho = AtomicInteger()
     private var job: Job? = null
 
     // ---- listening ----
@@ -105,9 +114,11 @@ class CanController(
     fun start() {
         if (_state.value is State.Starting || listening) return
         cableBusy()?.let { _state.value = State.Failed(it); return }
-        _state.value = State.Starting("Opening the OpenPort…")
+        _state.value = State.Starting(if (loggerActive()) "Disconnecting the logger…" else "Opening the OpenPort…")
         job = scope.launch {
             try {
+                freeCable()
+                _state.value = State.Starting("Opening the OpenPort…")
                 val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
                 val device = UsbBulkIo.findOpenPort(usb)
                     ?: throw IllegalStateException("No OpenPort 2.0 found. Plug it in with a USB OTG adapter.")
@@ -120,6 +131,9 @@ class CanController(
                     cable.connect(OpenPort2.PROTOCOL_CAN, CAN_ID_BOTH, 500000)
                     val all = ByteArray(4)
                     cable.startFilter(OpenPort2.PROTOCOL_CAN, OpenPort2.PASS_FILTER, 0, all, all, null)
+                    // Echo each frame we send once it's on the bus, so Send can say whether it got there.
+                    runCatching { cable.setConfig(OpenPort2.PROTOCOL_CAN, OpenPort2.LOOPBACK, 1) }
+                        .onFailure { log("CAN bus: the cable won't echo sent frames (${it.message})") }
                 }
                 synchronized(lock) { live.clear() }
                 _state.value = State.Listening
@@ -137,13 +151,18 @@ class CanController(
         }
     }
 
-    fun stop() {
-        scope.launch {
-            job?.let { it.cancel(); it.join() }
-            job = null
-            stopRecording()
-            if (_state.value !is State.Failed) _state.value = State.Off
-        }
+    /** Listening, or about to. */
+    val active get() = listening || _state.value is State.Starting
+
+    fun stop() { scope.launch { stopAndWait() } }
+
+    /** Stops listening, saves a recording, and returns once the cable is closed. */
+    suspend fun stopAndWait() {
+        val j = job
+        j?.cancelAndJoin()
+        if (job === j) job = null
+        stopRecording()
+        if (_state.value !is State.Failed) _state.value = State.Off
     }
 
     private fun closeCable() {
@@ -157,6 +176,8 @@ class CanController(
         val ctx = kotlin.coroutines.coroutineContext
         while (ctx.isActive) {
             val p = cable.pollData(CHANNEL, 100) ?: continue
+            if (p.type == OpenPortStreamParser.TX_DONE) txDone.incrementAndGet()
+            if (p.type == OpenPortStreamParser.TX_LB_MSG) txEcho.incrementAndGet()
             if (p.type in SKIP || p.body.size < 8) continue
             val b = p.body
             val id = ((b[4].toInt() and 0x1F) shl 24) or ((b[5].toInt() and 0xFF) shl 16) or ((b[6].toInt() and 0xFF) shl 8) or (b[7].toInt() and 0xFF)
@@ -271,32 +292,38 @@ class CanController(
     // ---- send ----
 
     /** Sends [data] on [id] [count] times, [intervalMs] apart, while [holding] says the button is still held. */
-    fun send(id: Int, data: ByteArray, count: Int, intervalMs: Long, parked: Boolean, holding: () -> Boolean) {
+    /** Sends [data] every [intervalMs] while [holding], for up to [CanSend.MAX_HOLD_MS]; at least one frame. */
+    fun send(id: Int, data: ByteArray, intervalMs: Long, parked: Boolean, holding: () -> Boolean) {
         val cable = op
         if (!listening || cable == null) { _message.value = "Start listening first: sending needs the cable, and the list shows what changes."; return }
-        CanSend.problem(id, data, count, intervalMs, parked, rpm())?.let { _message.value = it; return }
+        CanSend.problem(id, data, intervalMs, parked, rpm())?.let { _message.value = it; return }
         if (_sending.value) return
         _sending.value = true
         scope.launch(Dispatchers.IO) {
             val start = System.currentTimeMillis()
             val before = synchronized(lock) { live.tick(0) }
             var n = 0
+            txDone.set(0); txEcho.set(0)
             try {
                 val flags = if (id > 0x7FF) CAN_29BIT_ID else 0
                 val msg = byteArrayOf((id shr 24).toByte(), (id shr 16).toByte(), (id shr 8).toByte(), id.toByte()) + data
-                while (n < count && (n == 0 || holding())) {
+                while (n == 0 || (holding() && System.currentTimeMillis() - start < CanSend.MAX_HOLD_MS)) {
+                    if (op !== cable) throw IllegalStateException("the cable was closed")
+                    CanSend.problem(id, data, intervalMs, parked, rpm())?.let { throw IllegalStateException(it) }
                     cable.writeMsg(OpenPort2.PROTOCOL_CAN, flags, msg)
                     synchronized(lock) { recorder?.let { write(it, CanFrame(id, data, System.currentTimeMillis()), "Tx") } }
                     n++
-                    if (n < count) delay(intervalMs)
+                    delay(intervalMs)
                 }
-                log("CAN bus: sent ${CanHex.id(id)} ${CanHex.bytes(data)} ×$n")
                 val entry = Sent(SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(start)), id, data, n, "watching…")
                 _sent.value = (listOf(entry) + _sent.value).take(30)
                 delay(WATCH_MS)
                 val after = synchronized(lock) { live.tick(0) }
+                val confirmed = maxOf(txDone.get(), txEcho.get())
+                log("CAN bus: sent ${CanHex.id(id)} ${CanHex.bytes(data)} ×$n, the cable confirmed $confirmed")
                 val changed = CanSend.changedAfter(before, after, start, QUIET_BEFORE_MS, id)
-                val result = if (changed.isEmpty()) "nothing else changed" else "then changed: " + changed.take(6).joinToString("; ") + if (changed.size > 6) " …" else ""
+                val onBus = if (confirmed > 0) "cable confirmed $confirmed on the bus; " else "no confirmation from the cable; "
+                val result = onBus + if (changed.isEmpty()) "nothing else changed" else "then changed: " + changed.take(6).joinToString("; ") + if (changed.size > 6) " …" else ""
                 _sent.value = _sent.value.map { if (it === entry) Sent(it.time, it.id, it.data, it.count, result) else it }
             } catch (e: Exception) {
                 _message.value = "Sending stopped: ${e.message}"

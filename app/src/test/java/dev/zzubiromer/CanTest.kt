@@ -52,6 +52,19 @@ class CanCodeTest {
         assertEquals("byte 3 bit 1", doorFl.where())
     }
 
+    @Test fun theCodesSeenOnTheStiAreTheBitsFoundThere() {
+        // 2014 EDM STI, 2026-12-19: the brake ones with Find, the rest watched on the Codes tab.
+        val seen = KnownCan.codes.filter { it.checked }.map { it.id to it.where() }.toSet()
+        assertEquals(
+            setOf(0x0D3 to "byte 2 bit 5", 0x144 to "byte 1 bit 0", 0x144 to "byte 6 bit 3", 0x152 to "byte 6 bit 4",
+                0x281 to "byte 1 bit 3", 0x281 to "byte 1 bit 4", 0x281 to "byte 1 bit 5", 0x282 to "byte 5 bit 0",
+                0x374 to "byte 3 bit 0", 0x374 to "byte 3 bit 1", 0x374 to "byte 3 bit 2", 0x374 to "byte 3 bit 3",
+                0x375 to "byte 0 bits 0-1"), seen,
+        )
+        // The rear doors are the other way round from opendbc.
+        assertEquals("byte 3 bit 3", KnownCan.codes.first { it.id == 0x374 && it.name == "Rear left door" }.where())
+    }
+
     @Test fun tooShortAFrameReadsNothing() {
         assertNull(KnownCan.codes.first { it.id == 0x0D4 && it.name == "Rear right" }.value(bytes(1, 2, 3, 4)))
     }
@@ -146,15 +159,28 @@ class CanSendTest {
     private val d = ByteArray(8)
 
     @Test fun refusesUnsafeSends() {
-        assertNotNull(CanSend.problem(0x375, d, 1, 100, parked = false, rpm = null))
-        assertTrue(CanSend.problem(0x375, d, 1, 100, parked = true, rpm = 780.0)!!.contains("running"))
-        assertNotNull(CanSend.problem(0x7E0, d, 1, 100, parked = true, rpm = null))
-        assertNotNull(CanSend.problem(0x7DF, d, 1, 100, parked = true, rpm = null))
-        assertNotNull(CanSend.problem(0x375, d, 21, 100, parked = true, rpm = null))
-        assertNotNull(CanSend.problem(0x375, d, 5, 10, parked = true, rpm = null))
-        assertNotNull(CanSend.problem(null, d, 5, 100, parked = true, rpm = null))
-        assertNull(CanSend.problem(0x375, d, 5, 100, parked = true, rpm = 0.0))
-        assertNull(CanSend.problem(0x375, d, 5, 100, parked = true, rpm = null))
+        assertNotNull(CanSend.problem(0x375, d, 100, parked = false, rpm = null))
+        assertTrue(CanSend.problem(0x375, d, 100, parked = true, rpm = 780.0)!!.contains("running"))
+        assertNotNull(CanSend.problem(0x7E0, d, 100, parked = true, rpm = null))
+        assertNotNull(CanSend.problem(0x7DF, d, 100, parked = true, rpm = null))
+        assertNotNull(CanSend.problem(0x375, d, 10, parked = true, rpm = null))
+        assertNotNull(CanSend.problem(null, d, 100, parked = true, rpm = null))
+        assertNull(CanSend.problem(0x375, d, 100, parked = true, rpm = 0.0))
+        assertNull(CanSend.problem(0x375, d, 100, parked = true, rpm = null))
+    }
+
+    @Test fun knowsWhenAFrameOnlyRepeatsWhatTheCarSays() {
+        fun b(s: String) = CanHex.parseBytes(s)!!
+        val dash = KnownCan.codes.filter { it.id == 0x282 }
+        // What was sent on 2026-12-19 and did nothing: other bytes had moved on, but both indicators were still off.
+        val sent = b("45 C1 00 8A 8A 81 9A 04")
+        assertTrue(CanSend.sameAsCar(sent, b("47 71 00 8A 8A 81 9A 04"), dash))
+        val left = dash.first { it.name == "Left indicator" }.encode(sent, 1)
+        assertEquals("45 C1 00 8A 8A 91 9A 04", CanHex.bytes(left))
+        assertFalse(CanSend.sameAsCar(left, sent, dash))
+        // No named values to go by: any byte counts.
+        assertTrue(CanSend.sameAsCar(b("01 02"), b("01 02"), emptyList()))
+        assertFalse(CanSend.sameAsCar(b("01 03"), b("01 02"), emptyList()))
     }
 
     @Test fun reportsBytesThatChangedAfterSending() {

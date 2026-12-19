@@ -12,8 +12,8 @@ android {
         applicationId = "dev.zzubiromer"
         minSdk = 29
         targetSdk = 35
-        versionCode = 68
-        versionName = "0.68"
+        versionCode = 72
+        versionName = "0.72"
     }
 
     buildTypes {

@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2026-12-19 (0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+_Last updated: 2026-12-19 (0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
 0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 202 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.68.apk` (versionCode 68): the logger,
+and CAN. All 204 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.72.apk` (versionCode 72): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -147,7 +147,11 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.68.apk        latest installable build (0.68, 2026-12-19)
+dist/ZZubiRomerV0.72.apk        latest installable build (0.72, 2026-12-19)
+dist/ZZubiRomerV0.71.apk        0.71 (2026-12-19)
+dist/ZZubiRomerV0.70.apk        0.70 (2026-12-19)
+dist/ZZubiRomerV0.69.apk        0.69 (2026-12-19)
+dist/ZZubiRomerV0.68.apk        0.68 (2026-12-19)
 dist/ZZubiRomerV0.67.apk        0.67 (2026-12-19)
 dist/ZZubiRomerV0.66.apk        0.66 (2026-12-16)
 dist/ZZubiRomerV0.65.apk        0.65 (2026-12-16)
@@ -667,14 +671,25 @@ and send frames to test them. The last page (`Tab.CAN`, icon `AppIcons.CanBus`).
   with a 4-byte zero mask, then `pollData(0x35)`. Packet body = 4-byte timestamp, 4-byte ID, data. The
   cable's TX-done/loopback packet types are skipped. Sending: `att5` with the 4-byte ID + data (flag 0x100
   for 29-bit). The phone's clock times frames, not the cable's timestamp.
-- **Cable sharing:** `LoggerEngine.can.cableBusy` refuses while the logger is connected or a flash runs;
-  `connect()` refuses while the CAN page listens or is starting.
-- **Not tried on the car yet** (only the screens, on the emulator without a cable). The raw CAN channel was
-  so far only used by the flasher, to send.
+- **Cable sharing (0.72):** Listen calls `LoggerEngine.releaseCable()` (lets a connect in progress finish, then
+  disconnects and waits for the log to be saved and the cable closed); `connect()` calls `can.stopAndWait()`. Both show
+  a short toast. A running flash still refuses both (`cableBusy`). Tested on the emulator with a fake cable only.
+- **Listening works in the car** (user, 2026-12-19, 0.68): about 870 frames/s from 28 IDs, and Find picked out
+  the brake pedal. Confirmed there (8 of 8 marks each, `checked = true`, shown as ✓): 0x0D3 bit 21 and 0x152 bit 52
+  (brake light), 0x144 bit 51 (brake pedal on) and bit 8 (also follows the pedal, not in opendbc). 0x0D1 byte 2
+  follows it too, as a pressure value: a single bit of it is not an on/off switch.
+- **Also confirmed by watching them change** (user, 2026-12-19, from their exported codes CSV): 0x281 Auto, A/C and rear
+  demister (bits 11-13), 0x282 driver's seatbelt (40), 0x374 doors (24-27, the **rear two swapped** from opendbc),
+  0x375 door locks (0-1). The left indicator did not turn up in Find, so 0x282 bit 44 is doubtful on this car.
+- **Sending is unproven in the car.** 0x360, 0x281 and 0x282 were sent (up to 5 frames, 100 ms apart) with no visible
+  effect; the "then changed" bytes looked like background noise. The dash security (car and padlock) light was on
+  around then and cleared with an ignition off/on; whether sending caused it is unknown. The brake bits are status
+  only, so sending them isn't expected to light the lamps. The 0x282 indicator test (16:14) was sent with both indicators off
+  (byte 5 = 81; left on is 91), so it tested nothing: repeat it with 0.70. 0x281 with A/C on (byte 1 = 10) ×20 did nothing.
 - `can/CanCodes.kt`: `CanCode` is a DBC-style signal (Intel `@1` / Motorola `@0`, start bit as in DBC),
   `raw/value/text/encode`. Saved as CSV (`CanCodesCsv`) in `filesDir/can_codes.csv`; Save/Load CSV for
   sharing.
-- `can/KnownCan.kt`: known messages, none checked on a GR STI:
+- `can/KnownCan.kt`: known messages, unchecked except those with `checked = true` (see above):
   - comma.ai opendbc (MIT), `dbc/generator/subaru/_subaru_preglobal_2015.dbc` (imported by its 2015 Outback
     and 2017 Forester files): 0x002, 0x0D0-0x0D4, 0x140, 0x141, 0x144, 0x148, 0x152, 0x282, 0x360, 0x374,
     0x3D1. Fetched 2026-12-19. The EyeSight/LKAS ones (0x160-0x167, 0x25C, 0x370/371) are left out.
@@ -687,9 +702,23 @@ and send frames to test them. The last page (`Tab.CAN`, icon `AppIcons.CanBus`).
 - `can/CanBus.kt`: `CanLive` (rows, rates, when each byte changed); `CanFinder` (quiet phase marks noisy
   bits; act phase keeps each ID's changes; `results()` scores bits by marks with a change within
   −1.5/+2.5 s, consistency of the value 2.5 s after each label's marks, and changes away from marks);
-  `CanSend` limits (20 frames, 50-2000 ms, 7DF-7EF and 18DAxxxx blocked, refused if 0x140 rpm > 0, needs the
+  `CanSend` limits (10 s a hold, 50-2000 ms, 7DF-7EF and 18DAxxxx blocked, refused if 0x140 rpm > 0, needs the
   parked tick) and `changedAfter` (bytes of other IDs that changed after sending but hadn't in the 1 s before).
-- Hold to send: `detectTapGestures(onPress)` with an `AtomicBoolean` the send loop checks.
+- Hold to send: `awaitEachGesture` on a `pointerInput(Unit)`, with an `AtomicBoolean` the send loop checks. Until 0.69 the
+  gesture was keyed on `sending`, so it restarted when sending began and letting go never stopped the send; it also ended at
+  the Frames count. It takes every move, so the page can't scroll or swipe away mid-hold. Tested on the emulator with a fake
+  cable (scratch copy).
+- Sent frames are confirmed by the cable's loopback echo (`ats5 3 1`, packet type 0x20) or TX-done (0x10). That the real
+  cable echoes raw CAN is **not checked yet**; "no confirmation" may only mean it doesn't.
+- **Controlling the A/C from the phone (looked into 2026-12-19): no known CAN command.** Subaru's training booklet
+  (Module 602, June 2013, static.nhtsa.gov/odi/tsbs/2013/MC-10065771-3639.pdf, pp. 10-11) puts the auto A/C unit and the
+  combination meter on a separate 125 kbit/s body bus, with the body unit (BIU) as gateway to the 500 kbit/s bus we are on.
+  Its low-speed wiring diagram for the **2012 WRX-STI** (p. 23) shows exactly that: BIU, meter, auto A/C control panel
+  (i88, pins 19 LgR and 20 P) and audio (i85, pins A11 LgR and A12 P). So 0x281 and 0x282 here are probably copies the
+  BIU passes on, which fits sends of them doing nothing. ae64.com/20-pin-pinout.htm says the 2008 Impreza radio plug carries that body
+  bus. Its levels are the fault-tolerant 0-5 V kind (p. 22), so the OpenPort and common CAN boards don't fit it.
+  No A/C command was found for it. Surest route: a small board (e.g. ESP32) pressing the panel's button contacts,
+  with 0x281 to show the result. Don't fake the compressor request to the ECU: it would bypass the A/C unit's protection.
 - Possible next steps: the body unit's diagnostic "active tests" (door locks, lights) as the dealer tool
   does them, once its address is known; graphing a code over time.
 

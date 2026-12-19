@@ -45,6 +45,7 @@ import dev.zzubiromer.transport.OpenPort2
 import dev.zzubiromer.transport.OpenPort2CanLink
 import dev.zzubiromer.transport.OpenPort2KLineLink
 import dev.zzubiromer.transport.UsbBulkIo
+import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -277,17 +278,31 @@ class LoggerEngine(private val app: Application) {
     /** The Logs page: a saved recording, opened to look through. */
     val logs by lazy { LogViewerController(app, scope) }
 
-    /** The CAN bus page: listening to the bus, finding codes, sending test frames. Not while the logger or a flash has the cable. */
+    /**
+     * The CAN bus page: listening to the bus, finding codes, sending test frames. Starting it disconnects the
+     * logger, and connecting the logger stops it; a flash keeps the cable to itself.
+     */
     val can by lazy {
         CanController(app, scope, cableBusy = {
-            when {
-                flash.running.value -> "A flash is running: the CAN bus page can't use the cable until it ends."
-                _conn.value is ConnState.Connected || _conn.value is ConnState.Connecting || _conn.value is ConnState.Waiting ->
-                    "The logger has the cable. Disconnect on the Connect page first."
-                else -> null
-            }
-        }, log = ::log)
+            if (flash.running.value) "A flash is running: the CAN bus page can't use the cable until it ends." else null
+        }, loggerActive = { loggerActive }, freeCable = ::releaseCable, log = ::log)
     }
+
+    /** Connected, connecting, or waiting for the car with a paused log. */
+    private val loggerActive get() = _conn.value.let { it is ConnState.Connected || it is ConnState.Connecting || it is ConnState.Waiting }
+
+    /** The connect in progress, if any. */
+    private var connecting: Job? = null
+
+    /** Disconnects the logger for the CAN bus page, saving a recording first. A connect in progress is let finish. */
+    private suspend fun releaseCable() {
+        connecting?.join()
+        if (!loggerActive) return
+        toast(if (_recording.value != null) "Saving the recording and disconnecting the logger…" else "Disconnecting the logger…")
+        disconnect().join()
+    }
+
+    private fun toast(text: String) = Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
 
     /** The MAF scaling tool, opened from the Logs page. */
     val maf by lazy { MafController(app, scope, rom, logs.file) }
@@ -784,15 +799,16 @@ class LoggerEngine(private val app: Application) {
     // ---- connection -----------------------------------------------------------------
 
     fun connect() {
-        if (_conn.value is ConnState.Connecting || _conn.value is ConnState.Connected || _conn.value is ConnState.Waiting) return
+        if (loggerActive) return
         if (flash.running.value) { log("A flash is running: the logger can't use the cable until it ends"); return }
-        if (can.listening || can.state.value is CanController.State.Starting) {
-            _conn.value = ConnState.Failed("The CAN bus page is listening. Press Stop there first.")
-            return
-        }
         val protocol = _protocol.value ?: run { log("No definition loaded"); return }
         val kind = _linkKind.value
-        scope.launch {
+        connecting = scope.launch {
+            if (can.active) {
+                _conn.value = ConnState.Connecting("Disconnecting CAN bus listening…")
+                toast("Disconnecting CAN bus listening…")
+                can.stopAndWait()
+            }
             _conn.value = ConnState.Connecting("Opening ${kind.label}…")
             try {
                 val o = open(kind, protocol)
@@ -1116,7 +1132,8 @@ class LoggerEngine(private val app: Application) {
         }
     }
 
-    fun disconnect(reason: String? = null) {
+    /** The job ends once the recording is saved and the cable is closed. */
+    fun disconnect(reason: String? = null): Job {
         perf.cancel(quiet = true)
         external.stop()
         val job = pollJob
@@ -1125,7 +1142,7 @@ class LoggerEngine(private val app: Application) {
         val d = dual
         session = null
         supportedParams = emptyList()
-        scope.launch {
+        return scope.launch {
             withContext(NonCancellable) {
                 stopRecording()
                 job?.cancelAndJoin()

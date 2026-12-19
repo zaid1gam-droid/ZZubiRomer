@@ -180,7 +180,8 @@ class CanFinder {
 
 /** The limits on sending, so a test can't flood the bus or reach the engine's diagnostics. */
 object CanSend {
-    const val MAX_FRAMES = 20
+    /** Sending stops by itself after this long, even if the button is still held. */
+    const val MAX_HOLD_MS = 10_000L
     const val MIN_INTERVAL_MS = 50L
     const val MAX_INTERVAL_MS = 2000L
 
@@ -188,15 +189,23 @@ object CanSend {
     fun blocked(id: Int) = id in 0x7DF..0x7EF || id in 0x18DA0000..0x18DBFFFF
 
     /** Why sending isn't allowed, or null if it is. [rpm] is the engine speed the bus reports, if any. */
-    fun problem(id: Int?, data: ByteArray?, count: Int, intervalMs: Long, parked: Boolean, rpm: Double?): String? = when {
+    fun problem(id: Int?, data: ByteArray?, intervalMs: Long, parked: Boolean, rpm: Double?): String? = when {
         !parked -> "Tick \"Engine off, car parked\" first."
         rpm != null && rpm > 0 -> "The engine is running (${rpm.toInt()} rpm on 0x140). Switch it off, ignition on."
         id == null -> "Enter the ID in hex, e.g. 375."
         blocked(id) -> "${CanHex.id(id)} is an OBD or ECU diagnostic ID, which this page doesn't send to."
         data == null -> "Enter up to 8 bytes in hex, e.g. 00 01 00 00 00 00 00 00."
-        count !in 1..MAX_FRAMES -> "Send 1 to $MAX_FRAMES frames at a time."
         intervalMs !in MIN_INTERVAL_MS..MAX_INTERVAL_MS -> "Leave $MIN_INTERVAL_MS to $MAX_INTERVAL_MS ms between frames."
         else -> null
+    }
+
+    /**
+     * Whether [data] says nothing different from [current], the car's own latest frame of the same ID: every
+     * named value in [codes] (all for that ID) is the same, or, with none named, every byte is.
+     */
+    fun sameAsCar(data: ByteArray, current: ByteArray, codes: List<CanCode>): Boolean {
+        val named = codes.filter { it.values.isNotEmpty() }
+        return data.contentEquals(current) || (named.isNotEmpty() && named.all { it.raw(data) == it.raw(current) })
     }
 
     /**

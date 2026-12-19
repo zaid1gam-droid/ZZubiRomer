@@ -903,8 +903,9 @@ Listen to the car's CAN bus, find what a button or switch changes on it, keep wh
 and send test frames. The OpenPort talks on the OBD port's CAN bus (pins 6 and 14, 500 kbit/s), which on a
 2008-2014 Impreza carries the engine, transmission, VDC/ABS, steering angle, cluster and body unit (BIU).
 
-The logger and this page can't use the cable at the same time: **Disconnect** on the Connect page first, and
-press **Stop** here before connecting the logger again.
+The logger and this page can't use the cable at the same time, so the app switches for you: **Listen** disconnects the
+logger first (saving a recording), and **Connect** stops the listening here. A short message says which one is being
+disconnected. While a flash is running, neither can start.
 
 Press **Listen** with the ignition on. The top line shows how many frames a second come in, and how many IDs.
 
@@ -929,7 +930,7 @@ highlighted. Under an ID, your codes and the known ones say what its bytes mean,
 1. **Quiet:** press **Start** and touch nothing for 5 s. Whatever changes then (engine speed, counters,
    clocks) is noise and is left out.
 2. **Press and mark:** use the car's button and tap the matching button in the app at the same moment. Name
-   them to suit, e.g. **Lock** and **Unlock**. Do it at least 3 times each way, a few seconds apart.
+   them to suit, e.g. **Lock** and **Unlock**. Do it at least 3 times each way, holding each for about 4 s: the value is read 2.5 s after the tap.
 
 The list shows the bits that changed near your marks, best first: **6/6 marks** (changed every time),
 **same each time** (the same value after each Lock, and after each Unlock), and no changes in between.
@@ -946,8 +947,8 @@ puts a copy in `Download/ZZubiRomer/can` to share or edit in a spreadsheet; **Lo
 
 **Known Subaru codes** are what others have worked out on similar Subarus: comma.ai's opendbc (2015 Outback,
 2017 Forester) and a 2016 WRX capture. They include speed, wheel speeds, rpm, pedal, brake, gear, cruise
-buttons, lights, indicators, seatbelt, temperatures, doors, door locks and climate control. **None are
-checked on a 2014 STI**: the IDs and bits may differ. **On this bus** shows only the IDs your car sends. Check
+buttons, lights, indicators, seatbelt, temperatures, doors, door locks and climate control. **✓ marks the
+ones seen working on a 2014 EDM STI** (so far the brake, doors, door locks, driver's seatbelt, A/C, Auto and rear demister); for the rest the IDs and bits may differ. **On this bus** shows only the IDs your car sends. Check
 one against the car, then **Copy** it to your codes and tick **Works on this car**.
 
 ### Send
@@ -957,15 +958,19 @@ one against the car, then **Copy** it to your codes and tick **Works on this car
 1. Tick **Engine off, car parked**.
 2. Enter the ID and up to 8 bytes in hex, or tap a row on Live. For an ID with named values (yours or known),
    tap a value, e.g. **unlocked**, to set those bits in the frame.
-3. Set how many frames (up to 20) and how far apart (50 ms or more).
-4. **Hold to send.** It sends while you hold, up to that many frames; let go to stop early.
+3. Set how far apart the frames go (50 ms or more).
+4. **Hold to send.** It keeps sending while you hold, for up to 10 s, and stops when you let go. A quick tap sends
+   one or two frames.
 
-The **Sent** list shows each send and, 1.5 s later, which other bytes on the bus changed that hadn't been
-changing just before: what the frame may have done.
+If the page says the frame is **the same as the car's own**, nothing in it has been changed yet: tap a value first,
+e.g. Left indicator **on**.
+
+The **Sent** list shows each send and, 1.5 s later, how many frames the cable confirmed on the bus, and which other
+bytes changed that hadn't been changing just before: what the frame may have done.
 
 Sending is refused when: the box isn't ticked; the engine is running (0x140 reports rpm above 0); the ID is
-an OBD or ECU diagnostic one (7DF-7EF, used for logging and flashing); or there are more than 20 frames or
-less than 50 ms between them.
+an OBD or ECU diagnostic one (7DF-7EF, used for logging and flashing); or there
+is less than 50 ms between frames.
 
 ## 15. Saved files
 
