@@ -914,8 +914,9 @@ disconnected. While a flash is running, neither can start.
 Press **Listen** with the ignition on. The top line shows how many frames a second come in, and how many IDs.
 
 **What to expect:** status shows up well: doors, lights, brake, speed, rpm, the A/C request. Making things
-happen by sending is harder. Door locks are wired to the body unit, so there may be no message that locks
-them, and a module that sends an ID keeps sending its own, so a copy you send may only flicker. The dealer
+happen by sending is harder, but it can be done: on a 2014 EDM STI, sending **374** switches the **rear demister**
+for as long as you keep sending it (see [Send](#send)). Door locks are wired to the body unit, so there may be no message that locks
+them, and the car keeps sending its own frames, so a change lasts only while you send yours. The dealer
 tool works doors through the body unit's diagnostics instead; this page doesn't do that.
 
 ### Live
@@ -927,8 +928,8 @@ highlighted. Under an ID, your codes and the known ones say what its bytes mean,
 `Engine speed: 850 rpm`.
 
 - **Pause** freezes the list; **Changing only** shows only IDs that changed in the last 2 s.
-- **Record** saves every frame to `Download/ZZubiRomer/can/zzubiromerCan_….csv` (time, Rx or Tx, ID,
-  length, bytes) when you press **Stop**. Frames sent from the Send tab are in it too, marked Tx.
+- **Record** saves every frame to `Download/ZZubiRomer/can/zzubiromerCan_….csv` when you press **Stop**. Frames sent from the Send tab are in it too, marked Tx.
+  The file opens in **SavvyCAN**, a free PC program for studying CAN recordings (File, Load Log File, GVRET Logs).
 - Tap a row to put that frame on the Send tab.
 
 ### Find
@@ -942,7 +943,8 @@ highlighted. Under an ID, your codes and the known ones say what its bytes mean,
 
 The list shows the bits that changed near your marks, best first: **6/6 marks** (changed every time),
 **same each time** (the same value after each Lock, and after each Unlock), and no changes in between.
-**Save…** keeps one as a code, with its values named after your buttons.
+**Save…** keeps one as a code, with its values named after your buttons. **Send Lock…** and **Send Unlock…** (named after
+your buttons) open the Send tab with the whole frame the car itself sent after that button.
 
 Bytes and bits count from 0: byte 0 is the first byte, bit 0 the 01 bit of a byte. A code's **start bit** is
 byte × 8 + bit.
@@ -952,7 +954,8 @@ byte × 8 + bit.
 <img src="docs/images/can-codes.jpg" width="280" alt="Codes tab: the known Subaru codes with their values now">
 
 **Your codes** are kept on the phone. Each has a name, ID, start bit and length, and optionally a factor,
-offset and unit, value names (e.g. `0=Locked; 1=Unlocked`), notes, and **Works on this car**. **Save CSV**
+offset and unit, value names (e.g. `0=Locked; 1=Unlocked`), notes, and **Works on this car**. The window shows the
+code as hex bytes too, as on the Send tab. **Save CSV**
 puts a copy in `Download/ZZubiRomer/can` to share or edit in a spreadsheet; **Load CSV…** adds the codes from one.
 
 **Known Subaru codes** are what others have worked out on similar Subarus: comma.ai's opendbc (2015 Outback,
@@ -968,11 +971,27 @@ one against the car, then **Copy** it to your codes and tick **Works on this car
 **Only with the engine off and the car parked, ignition on.** Frames sent here reach every module on the bus.
 
 1. Tick **Engine off, car parked**.
-2. Enter the ID and up to 8 bytes in hex, or tap a row on Live. For an ID with named values (yours or known),
-   tap a value, e.g. **unlocked**, to set those bits in the frame.
-3. Set how far apart the frames go (50 ms or more).
-4. **Hold to send.** It keeps sending while you hold, for up to 10 s, and stops when you let go. A quick tap sends
-   one or two frames.
+2. Enter the ID and bytes in hex, tap a row on Live, or press **Send…** on Find or Codes. **Car's bytes now** puts in the
+   car's latest frame. Use as many bytes as the car does: a module may ignore a shorter frame, and **Fill in the rest**
+   adds the missing ones.
+3. Change something, by typing or with the buttons further down. Tapping a value, e.g. **on**, only changes the bytes
+   above. Nothing is sent yet.
+4. **Every**, right under the bytes, sets how far apart the frames go (50 ms or more).
+5. **Hold to send.** It keeps sending while you hold, for up to 10 s, and stops when you let go. A quick tap sends one or
+   two frames.
+
+What you send lasts only while you send it: the car's own frame takes over again as soon as you let go.
+
+**Save…** keeps the ID and bytes under a name; **Use** in Saved frames puts them back. The ones
+marked **known ✓** come with the app and worked on a 2014 EDM STI.
+
+**The rear demister (2014 EDM STI):** under Saved frames, tap **Use** by *Rear demister on* or *Rear demister off*, then
+hold **Hold to send**. It stays on (or off) while you hold, then goes back to what the car's own 374 says.
+
+| 374 | Bytes |
+|---|---|
+| On | `00 28 00 00 80 00 00 00` |
+| Off | `00 00 00 00 80 00 00 00` |
 
 If the page says the frame is **the same as the car's own**, nothing in it has been changed yet: tap a value first,
 e.g. Left indicator **on**.
@@ -983,6 +1002,25 @@ bytes changed that hadn't been changing just before: what the frame may have don
 Sending is refused when: the box isn't ticked; the engine is running (0x140 reports rpm above 0); the ID is
 an OBD or ECU diagnostic one (7DF-7EF, used for logging and flashing); or there
 is less than 50 ms between frames.
+
+### Replay
+
+Plays back a recording made while you pressed one of the car's buttons. If the car does it again, the app halves the
+recording, step by step, until the message responsible is left. Use it when Find's results don't do anything on Send.
+
+1. **Record:** press **Record**, wait 3 s, press the car's button on and off a few times, 3 s apart, then **Stop**. 15 to
+   20 s is plenty; only the first minute is used. **Load…** opens an earlier recording, or one from SavvyCAN.
+2. **What to play:** the IDs whose bytes changed are ticked. One that never changed can't hold the button press.
+3. **Play and narrow down:** put the car back to how it was (e.g. A/C off), tick **Engine off, car parked, ignition on**
+   and press **Play**. Watch the car and answer **Did the car react?** Each answer gives the next half to play. **Back**
+   undoes an answer. When one message is left, **Send…** opens it on the Send tab, where you can save it.
+
+The car follows a message only while it's being sent, so watch during the replay. If nothing reacts to the whole
+recording, the button probably can't be worked with the messages this page plays.
+
+**Never played:** IDs below 200, 25C, 360-373 and 500 and up, as Subarus use those for steering, brakes, engine, gearbox
+and diagnostics. Replay is refused with the engine running, and stops if you leave the tab or the app. If a warning
+light comes on, stop, and switch the ignition off and on.
 
 ## 15. Saved files
 
@@ -1001,7 +1039,7 @@ Everything is saved in the phone's `Download/ZZubiRomer` folder.
 | `performance/zzubiromerPull_yyyyMMdd-HHmmss.csv` | The readings of a pull, saved with **Save readings** |
 | `performance/zzubiromerCompare_yyyyMMdd-HHmmss.png` | A compare sheet of saved pulls |
 | `zzubiromerMaf_yyyyMMdd-HHmmss.csv` | MAF scaling results |
-| `can/zzubiromerCan_yyyyMMdd_HHmmss.csv` | A CAN bus recording: time, Rx or Tx, ID, length, bytes |
+| `can/zzubiromerCan_yyyyMMdd_HHmmss.csv` | A CAN bus recording, in SavvyCAN's GVRET CSV format (its own format before 0.75) |
 | `can/zzubiromerCanCodes_yyyyMMdd-HHmmss.csv` | Your CAN codes, saved to share or edit |
 
 Uninstalling the app doesn't delete them.

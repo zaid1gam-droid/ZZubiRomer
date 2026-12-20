@@ -6,8 +6,13 @@ import dev.zzubiromer.can.CanFinder
 import dev.zzubiromer.can.CanFrame
 import dev.zzubiromer.can.CanHex
 import dev.zzubiromer.can.CanLive
+import dev.zzubiromer.can.CanRecording
+import dev.zzubiromer.can.CanReplay
 import dev.zzubiromer.can.CanSend
 import dev.zzubiromer.can.KnownCan
+import dev.zzubiromer.can.ReplaySearch
+import dev.zzubiromer.can.SavedFrame
+import dev.zzubiromer.can.SavedFramesCsv
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +51,9 @@ class CanCodeTest {
         val locks = KnownCan.codes.first { it.id == 0x375 && it.name == "Door locks" }
         assertEquals("unlocked", locks.text(bytes(0x03, 0, 0, 0, 0, 0, 0, 0)))
         val set = locks.encode(bytes(0xF3, 0x05), 2)
-        assertArrayEquals(bytes(0xF2, 0x05, 0, 0, 0, 0, 0, 0), set)
+        assertArrayEquals(bytes(0xF2, 0x05), set)
+        // A code beyond the end makes the frame just long enough.
+        assertEquals(4, KnownCan.codes.first { it.id == 0x374 && it.name == "Front left door" }.encode(bytes(1), 1).size)
         assertEquals("driver locked", locks.text(set))
         val doorFl = KnownCan.codes.first { it.id == 0x374 && it.name == "Front left door" }
         assertEquals("byte 3 bit 1", doorFl.where())
@@ -59,6 +66,7 @@ class CanCodeTest {
             setOf(0x0D3 to "byte 2 bit 5", 0x144 to "byte 1 bit 0", 0x144 to "byte 6 bit 3", 0x152 to "byte 6 bit 4",
                 0x281 to "byte 1 bit 3", 0x281 to "byte 1 bit 4", 0x281 to "byte 1 bit 5", 0x282 to "byte 5 bit 0",
                 0x374 to "byte 3 bit 0", 0x374 to "byte 3 bit 1", 0x374 to "byte 3 bit 2", 0x374 to "byte 3 bit 3",
+                0x374 to "byte 1 bit 5",
                 0x375 to "byte 0 bits 0-1"), seen,
         )
         // The rear doors are the other way round from opendbc.
@@ -125,6 +133,9 @@ class CanFinderTest {
             assertEquals(0, it.outside)
             assertTrue(it.consistent)
             assertEquals(mapOf("Lock" to 0, "Unlock" to 1), it.after)
+            // Whole frames, as the car sent them after each button.
+            assertEquals(listOf(0, 3), listOf("Lock", "Unlock").map { l -> it.frames[l]!![0].toInt() })
+            assertEquals(8, it.frames["Lock"]!!.size)
         }
         // The counter never shows up: it was noise.
         assertTrue(r.none { it.id == 0x140 && it.byte == 2 })
@@ -183,6 +194,25 @@ class CanSendTest {
         assertFalse(CanSend.sameAsCar(b("01 03"), b("01 02"), emptyList()))
     }
 
+    @Test fun demisterFramesSayOnAndOff() {
+        fun b(s: String) = CanHex.parseBytes(s)!!
+        val on374 = KnownCan.codes.filter { it.id == 0x374 }
+        val state = on374.first { it.name == "Rear demister" }
+        assertEquals(listOf("on", "off"), KnownCan.frames.map { state.text(b(it.bytes)) })
+        val car = b("00 08 00 00 00 00 00 00")
+        assertEquals("00 28 00 00 00 00 00 00", CanHex.bytes(state.encode(car, 1)))
+        assertFalse(CanSend.sameAsCar(b(KnownCan.frames[0].bytes), car, on374))
+        assertTrue(CanSend.sameAsCar(car, car, on374))
+        // Typed short: the rest comes from the car.
+        assertEquals("00 08 00 00 80 00 00 00", CanHex.bytes(CanSend.fill(b("00 08 00 00 80"), car)))
+    }
+
+    @Test fun keepsSavedFrames() {
+        val list = listOf(SavedFrame("Demister, \"rear\"", 0x374, "00 08 00 00 80 00 00 00"), SavedFrame("One byte", 0x376, "AD"))
+        assertEquals(list, SavedFramesCsv.read(SavedFramesCsv.write(list)))
+        assertTrue(SavedFramesCsv.read("").isEmpty())
+    }
+
     @Test fun reportsBytesThatChangedAfterSending() {
         val live = CanLive()
         // 0x140 byte 2 changes all the time; 0x375 is steady until after the send.
@@ -198,5 +228,62 @@ class CanSendTest {
         val changed = CanSend.changedAfter(before, live.tick(1000), 3000, 1000, sentId = 0x281)
         assertEquals(listOf("375 byte 0"), changed)
         assertFalse(changed.any { it.startsWith("140") })
+    }
+}
+
+class CanReplayTest {
+    private fun f(id: Int, t: Long, s: String) = CanFrame(id, CanHex.parseBytes(s)!!, t)
+
+    @Test fun recordingsAreInSavvyCansFormat() {
+        val a = f(0x374, 12, "00 28 00 00 80 00 00 00")
+        assertEquals("12000,00000374,false,Rx,0,8,00,28,00,00,80,00,00,00,", CanRecording.line(a, 12, sent = false))
+        val text = listOf(CanRecording.HEADER, CanRecording.line(a, 12, false), CanRecording.line(a, 13, true),
+            "rubbish", CanRecording.line(f(0x376, 0, "AD"), 40, false))
+        val back = CanRecording.read(text.asSequence())
+        // The app's own sent frame is left out, and times count from the first frame.
+        assertEquals(listOf("374 0 00 28 00 00 80 00 00 00", "376 28 AD"), back.map { "${CanHex.id(it.id)} ${it.timeMs} ${CanHex.bytes(it.data)}" })
+    }
+
+    @Test fun readsOldRecordingsAndRefusesOtherFiles() {
+        val old = CanRecording.read(sequenceOf("Time (ms),Dir,ID,Len,Data", "5,Rx,374,2,00 28", "9,Tx,374,2,00 08", "70000,Rx,374,2,00 08"))
+        assertEquals(1, old.size) // the sent one, and the one past a minute, are left out
+        assertEquals(0x374, old[0].id)
+        assertTrue(CanRecording.read(sequenceOf("Name,ID,Start bit", "a,b,c")).isEmpty())
+    }
+
+    @Test fun neverPlaysSteeringBrakesOrEngine() {
+        val unsafe = KnownCan.codes.map { it.id }.filter { it < 0x200 || it == 0x360 } + listOf(0x160, 0x164, 0x25C, 0x370, 0x371, 0x513, 0x7E0, 0x7DF, 0x18DA10F1, 0x1FF)
+        unsafe.forEach { assertTrue(CanHex.id(it), CanReplay.refused(it)) }
+        listOf(0x281, 0x282, 0x374, 0x375, 0x376).forEach { assertFalse(CanReplay.refused(it)) }
+        assertEquals(listOf(0x281, 0x374), CanReplay.schedule(listOf(f(0x144, 0, "01"), f(0x281, 5, "01"), f(0x374, 9, "01"))).map { it.second.id })
+    }
+
+    @Test fun findsTheFrameTheCarReactsTo() {
+        val on = "00 28 00 00 80 00 00 00"
+        val frames = (0 until 200).flatMap { i ->
+            listOf(0x281, 0x282, 0x375, 0x376, 0x380).map { id -> f(id, i * 50L, "%02X 00".format(i % 7)) } +
+                f(0x374, i * 50L + 3, if (i in 60..90) on else "00 08 00 00 %02X 00 00 00".format(i % 5))
+        }
+        var s = ReplaySearch(frames)
+        var steps = 0
+        while (s.result == null && steps < 30) {
+            s = s.answer(CanReplay.schedule(s.current).any { (_, x) -> x.id == 0x374 && CanHex.bytes(x.data) == on })
+            steps++
+        }
+        assertEquals(ReplaySearch.Result.FOUND, s.result)
+        assertEquals("374 $on", "${CanHex.id(s.frames[0].id)} ${CanHex.bytes(s.frames[0].data)}")
+        assertTrue("$steps steps", steps <= 12)
+        assertEquals(ReplaySearch.Result.NOTHING, ReplaySearch(frames).answer(false).result)
+        assertEquals(ReplaySearch.Result.TOGETHER, ReplaySearch(frames).answer(true).answer(false).answer(false).result)
+    }
+
+    @Test fun aSingleFrameIsPlayedLongEnoughToSee() {
+        val plan = CanReplay.schedule(listOf(f(0x374, 400, "00 28"), f(0x374, 900, "00 28")))
+        assertEquals(60, plan.size)
+        assertEquals(0L, plan.first().first)
+        assertEquals(2950L, plan.last().first)
+        // Several IDs keep the recording's own timing.
+        assertEquals(listOf(0L, 7L), CanReplay.schedule(listOf(f(0x374, 400, "00"), f(0x375, 407, "00"))).map { it.first })
+        assertEquals(setOf(0x374), CanReplay.changing(listOf(f(0x374, 0, "00"), f(0x375, 0, "00"), f(0x374, 9, "01"), f(0x375, 9, "00"))))
     }
 }

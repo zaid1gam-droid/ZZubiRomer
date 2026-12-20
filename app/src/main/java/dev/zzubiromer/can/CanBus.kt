@@ -78,6 +78,8 @@ class CanFinder {
         val consistent: Boolean,
         /** The bit's value after each label's marks, e.g. "Lock" -> 1. */
         val after: Map<String, Int>,
+        /** The whole frame the car was sending after each label's last mark. */
+        val frames: Map<String, ByteArray> = emptyMap(),
     ) {
         val position get() = byte * 8 + bit
     }
@@ -90,6 +92,7 @@ class CanFinder {
     private val noisy = HashMap<Int, ByteArray>()
     private val last = HashMap<Int, ByteArray>()
     private val startData = HashMap<Int, ByteArray>()
+    private val sizes = HashMap<Int, Int>()
     private val history = HashMap<Int, MutableList<Pair<Long, ByteArray>>>()
     private val _marks = mutableListOf<Mark>()
     val marks: List<Mark> get() = _marks
@@ -123,6 +126,7 @@ class CanFinder {
         if (phase == Phase.IDLE) return
         val old = last[f.id]
         val d = f.data.copyOf(8)
+        sizes[f.id] = f.data.size
         when (phase) {
             Phase.QUIET -> if (old != null) {
                 val n = noisy.getOrPut(f.id) { ByteArray(8) }
@@ -137,11 +141,14 @@ class CanFinder {
         last[f.id] = d
     }
 
-    private fun bitAt(id: Int, pos: Int, timeMs: Long): Int {
+    private fun dataAt(id: Int, timeMs: Long): ByteArray? {
         var d = startData[id]
         for ((t, data) in history[id].orEmpty()) { if (t <= timeMs) d = data else break }
-        return d?.let { (it[pos / 8].toInt() shr (pos % 8)) and 1 } ?: 0
+        return d
     }
+
+    private fun bitAt(id: Int, pos: Int, timeMs: Long): Int =
+        dataAt(id, timeMs)?.let { (it[pos / 8].toInt() shr (pos % 8)) and 1 } ?: 0
 
     /**
      * The bits that changed within [beforeMs] before to [afterMs] after a mark, best first: most marks, the same
@@ -152,6 +159,8 @@ class CanFinder {
         val out = mutableListOf<Candidate>()
         for ((id, changes) in history) {
             val noise = noisy[id] ?: ByteArray(8)
+            val frames = _marks.associate { it.label to it.timeMs + afterMs }
+                .mapNotNull { (label, t) -> dataAt(id, t)?.let { label to it.copyOf(sizes[id] ?: 8) } }.toMap()
             for (pos in 0 until 64) {
                 val byte = pos / 8
                 val bit = pos % 8
@@ -170,7 +179,7 @@ class CanFinder {
                 val afterByLabel = _marks.groupBy { it.label }.mapValues { (_, ms) -> ms.map { bitAt(id, pos, it.timeMs + afterMs) } }
                 val sameEach = afterByLabel.values.all { it.distinct().size == 1 }
                 val differ = afterByLabel.size < 2 || afterByLabel.values.map { it.first() }.distinct().size > 1
-                out += Candidate(id, byte, bit, hits, _marks.size, outside, sameEach && differ, afterByLabel.mapValues { it.value.last() })
+                out += Candidate(id, byte, bit, hits, _marks.size, outside, sameEach && differ, afterByLabel.mapValues { it.value.last() }, frames)
             }
         }
         return out.sortedWith(compareByDescending<Candidate> { it.hits }.thenByDescending { it.consistent }.thenBy { it.outside }.thenBy { it.id }.thenBy { it.position })
@@ -201,12 +210,15 @@ object CanSend {
 
     /**
      * Whether [data] says nothing different from [current], the car's own latest frame of the same ID: every
-     * named value in [codes] (all for that ID) is the same, or, with none named, every byte is.
+     * named value or single bit in [codes] (all for that ID) is the same, or, with none of those, every byte is.
      */
     fun sameAsCar(data: ByteArray, current: ByteArray, codes: List<CanCode>): Boolean {
-        val named = codes.filter { it.values.isNotEmpty() }
+        val named = codes.filter { it.values.isNotEmpty() || it.single }
         return data.contentEquals(current) || (named.isNotEmpty() && named.all { it.raw(data) == it.raw(current) })
     }
+
+    /** [data] made as long as the car's own frame, the missing bytes taken from it. A module may ignore a shorter one. */
+    fun fill(data: ByteArray, car: ByteArray): ByteArray = if (data.size >= car.size) data else data + car.copyOfRange(data.size, car.size)
 
     /**
      * The bytes of other IDs that changed after [sentMs] ([after]) but hadn't changed in the [quietMs] before it

@@ -89,12 +89,17 @@ object KnownCan {
         c(0x360, "Engine temperatures", "Oil temperature", 16, 8, offset = -40.0, unit = "°C"),
         c(0x360, "Engine temperatures", "Coolant temperature", 24, 8, offset = -40.0, unit = "°C"),
 
+        c(0x374, "Doors and rear demister", "Rear demister", 13, 1, source = STI14, values = ON, checked = true,
+            notes = "Follows the frame being sent: hold to keep it. The car's own frame takes over when you let go."),
+        c(0x374, "Doors", "Changes with the rear demister", 39, 1, source = STI14,
+            notes = "1 in both frames that switched the demister. What it means isn't known."),
         c(0x374, "Doors", "Front right door", 24, 1, values = OPEN, checked = true),
         c(0x374, "Doors", "Front left door", 25, 1, values = OPEN, checked = true),
         // opendbc has the rear doors the other way round; the STI (and 0x375's order) say this.
         c(0x374, "Doors", "Rear right door", 26, 1, values = OPEN, checked = true),
         c(0x374, "Doors", "Rear left door", 27, 1, values = OPEN, checked = true),
         c(0x374, "Doors", "Boot", 28, 1, values = OPEN),
+
 
         c(0x375, "Doors and locks", "Door locks", 0, 2, source = WRX16,
             values = mapOf(0L to "both locked", 1L to "passenger locked", 2L to "driver locked", 3L to "unlocked"),
@@ -105,6 +110,12 @@ object KnownCan {
         c(0x375, "Doors and locks", "Rear left door", 11, 1, source = WRX16, values = OPEN),
 
         c(0x3D1, "Dash", "Units", 15, 1, values = mapOf(0L to "metric", 1L to "imperial")),
+    )
+
+    /** Whole frames that did something when sent to a 2014 EDM STI, for as long as they were being sent (user, 2026-12-20). */
+    val frames = listOf(
+        SavedFrame("Rear demister on", 0x374, "00 28 00 00 80 00 00 00"),
+        SavedFrame("Rear demister off", 0x374, "00 00 00 00 80 00 00 00"),
     )
 
     /** The engine speed the bus reports (0x140), to stop sending while the engine runs. */

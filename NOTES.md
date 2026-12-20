@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2026-12-19 (0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+_Last updated: 2026-12-20 (0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
 0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 204 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.72.apk` (versionCode 72): the logger,
+and CAN. All 211 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.75.apk` (versionCode 75): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -147,7 +147,10 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.72.apk        latest installable build (0.72, 2026-12-19)
+dist/ZZubiRomerV0.75.apk        latest installable build (0.75, 2026-12-20)
+dist/ZZubiRomerV0.74.apk        0.74 (2026-12-20)
+dist/ZZubiRomerV0.73.apk        0.73 (2026-12-20)
+dist/ZZubiRomerV0.72.apk        0.72 (2026-12-19)
 dist/ZZubiRomerV0.71.apk        0.71 (2026-12-19)
 dist/ZZubiRomerV0.70.apk        0.70 (2026-12-19)
 dist/ZZubiRomerV0.69.apk        0.69 (2026-12-19)
@@ -682,7 +685,22 @@ and send frames to test them. The last page (`Tab.CAN`, icon `AppIcons.CanBus`).
 - **Also confirmed by watching them change** (user, 2026-12-19, from their exported codes CSV): 0x281 Auto, A/C and rear
   demister (bits 11-13), 0x282 driver's seatbelt (40), 0x374 doors (24-27, the **rear two swapped** from opendbc),
   0x375 door locks (0-1). The left indicator did not turn up in Find, so 0x282 bit 44 is doubtful on this car.
-- **Sending is unproven in the car.** 0x360, 0x281 and 0x282 were sent (up to 5 frames, 100 ms apart) with no visible
+- **Sending 0x374 switches the rear demister, only while it's being sent** (user, 2026-12-20): `00 28 00 00 80 00 00 00`
+  holds it on, `00 00 00 00 80 00 00 00` holds it off, and the car's own 0x374 takes over when sending stops. So the demister
+  follows the state in the frame (byte 1 bit 5). An earlier guess here, that byte 4 bit 7 flips at each press, was wrong:
+  the user tried it (0.73's Flip button) and it did nothing. What that bit means isn't known; it's 1 in both frames
+  above. Whether it's needed hasn't been tested. Both frames are in `KnownCan.frames`.
+- **Replay (0.75, not yet tried in the car):** `can/CanReplay.kt`. `CanRecording` writes SavvyCAN's GVRET CSV (µs) and reads
+  it and the pre-0.75 format; it hasn't been opened in SavvyCAN itself yet. `CanReplay.refused` is an allow-list (0x200-0x35F
+  without 0x25C, 0x374-0x4FF, 11-bit only), stricter than `CanSend`. `ReplaySearch` halves by ID, then by the last ID's
+  different frames. One ID's frames are sent 50 ms apart for at least 3 s in all, as the car only follows a frame while it's
+  sent. The idea is NetHunter's SequenceFinder; other tools compared: SavvyCAN, can-utils, Cabana. Fuzzing left out on purpose.
+- **Send tab (0.73, 0.74):** Flip removed in 0.74; Find's Send buttons use the whole frame the car sent after each
+  button (`Candidate.frames`). `encode` keeps the frame's length; whole frames are saved in `filesDir/can_frames.csv`
+  (not in Save CSV).
+  The open tab and the frame being made live in `CanController`: upright and sideways are different layouts, so
+  `rememberSaveable` lost them when the phone was turned.
+- **Other sends have done nothing visible.** 0x360, 0x281 and 0x282 were sent (up to 5 frames, 100 ms apart) with no visible
   effect; the "then changed" bytes looked like background noise. The dash security (car and padlock) light was on
   around then and cleared with an ignition off/on; whether sending caused it is unknown. The brake bits are status
   only, so sending them isn't expected to light the lamps. The 0x282 indicator test (16:14) was sent with both indicators off

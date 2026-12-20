@@ -66,9 +66,12 @@ data class CanCode(
         return if (unit.isEmpty()) num else "$num $unit"
     }
 
-    /** [data] (padded to 8 bytes) with this code set to [raw]. */
+    /** Whether it's one bit. */
+    val single get() = length == 1
+
+    /** [data] with this code set to [raw]. It keeps its length unless the code lies beyond it. */
     fun encode(data: ByteArray, raw: Long): ByteArray {
-        val out = data.copyOf(maxOf(8, data.size))
+        val out = data.copyOf(maxOf(bits().max() / 8 + 1, data.size))
         bits().forEachIndexed { i, pos ->
             val b = pos / 8
             val mask = 1 shl (pos % 8)
@@ -107,6 +110,23 @@ object CanHex {
         val t = s.replace(" ", "").replace(",", "").removePrefix("0x")
         if (t.length % 2 != 0 || t.length > 16) return null
         return ByteArray(t.length / 2) { i -> (t.substring(i * 2, i * 2 + 2).toIntOrNull(16) ?: return null).toByte() }
+    }
+}
+
+/** A whole frame kept from the Send tab, to send again. */
+data class SavedFrame(val name: String, val id: Int, val bytes: String)
+
+/** The saved frames as a CSV file: name, ID, bytes. */
+object SavedFramesCsv {
+    fun write(list: List<SavedFrame>): String = "Name,ID,Bytes\n" +
+        list.joinToString("") { "${CanCodesCsv.quote(it.name.replace('\n', ' '))},0x${CanHex.id(it.id)},${it.bytes}\n" }
+
+    fun read(text: String): List<SavedFrame> = text.lines().drop(1).mapNotNull { line ->
+        val f = CanCodesCsv.split(line)
+        if (f.size < 3) return@mapNotNull null
+        val id = CanHex.parseId(f[1]) ?: return@mapNotNull null
+        val data = CanHex.parseBytes(f[2]) ?: return@mapNotNull null
+        SavedFrame(f[0], id, CanHex.bytes(data))
     }
 }
 
@@ -162,7 +182,7 @@ object CanCodesCsv {
 
     private fun num(d: Double) = if (d == Math.floor(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else d.toString()
 
-    private fun quote(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    internal fun quote(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
 
     fun split(line: String): List<String> {
         val out = mutableListOf<String>()

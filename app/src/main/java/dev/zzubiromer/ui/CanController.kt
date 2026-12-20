@@ -9,10 +9,15 @@ import dev.zzubiromer.can.CanCodesCsv
 import dev.zzubiromer.can.CanFinder
 import dev.zzubiromer.can.CanFrame
 import dev.zzubiromer.can.CanHex
+import dev.zzubiromer.can.CanRecording
+import dev.zzubiromer.can.CanReplay
 import dev.zzubiromer.can.CanLive
 import dev.zzubiromer.can.CanRow
 import dev.zzubiromer.can.CanSend
 import dev.zzubiromer.can.KnownCan
+import dev.zzubiromer.can.ReplaySearch
+import dev.zzubiromer.can.SavedFrame
+import dev.zzubiromer.can.SavedFramesCsv
 import dev.zzubiromer.transport.OpenPort2
 import dev.zzubiromer.transport.OpenPortStreamParser
 import dev.zzubiromer.transport.UsbBulkIo
@@ -88,6 +93,16 @@ class CanController(
 
     private val _codes = MutableStateFlow(loadCodes())
     val codes: StateFlow<List<CanCode>> = _codes.asStateFlow()
+
+    private val _frames = MutableStateFlow(runCatching { SavedFramesCsv.read(framesFile.readText()) }.getOrDefault(emptyList()))
+    /** Whole frames kept from the Send tab. */
+    val frames: StateFlow<List<SavedFrame>> = _frames.asStateFlow()
+
+    /** The tab open and the frame being made, kept here so turning the phone doesn't lose them. */
+    val tab = MutableStateFlow(0)
+    val sendId = MutableStateFlow("")
+    val sendData = MutableStateFlow("")
+    val sendEvery = MutableStateFlow(100L)
 
     private val _sent = MutableStateFlow<List<Sent>>(emptyList())
     val sent: StateFlow<List<Sent>> = _sent.asStateFlow()
@@ -185,7 +200,7 @@ class CanController(
             synchronized(lock) {
                 live.feed(f)
                 finder.feed(f)
-                recorder?.let { w -> write(w, f, "Rx") }
+                recorder?.let { w -> write(w, f, sent = false) }
             }
         }
     }
@@ -253,6 +268,18 @@ class CanController(
 
     fun deleteCode(code: CanCode) = saveCodes(_codes.value - code)
 
+    private val framesFile get() = File(app.filesDir, "can_frames.csv")
+
+    fun putFrame(f: SavedFrame) = saveFrames(_frames.value.filter { it.name != f.name } + f)
+
+    fun deleteFrame(f: SavedFrame) = saveFrames(_frames.value - f)
+
+    private fun saveFrames(list: List<SavedFrame>) {
+        _frames.value = list
+        runCatching { framesFile.writeText(SavedFramesCsv.write(list)) }
+            .onFailure { _message.value = "Couldn't keep the frames: ${it.message}" }
+    }
+
     fun exportCodes() {
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -291,7 +318,6 @@ class CanController(
 
     // ---- send ----
 
-    /** Sends [data] on [id] [count] times, [intervalMs] apart, while [holding] says the button is still held. */
     /** Sends [data] every [intervalMs] while [holding], for up to [CanSend.MAX_HOLD_MS]; at least one frame. */
     fun send(id: Int, data: ByteArray, intervalMs: Long, parked: Boolean, holding: () -> Boolean) {
         val cable = op
@@ -311,7 +337,7 @@ class CanController(
                     if (op !== cable) throw IllegalStateException("the cable was closed")
                     CanSend.problem(id, data, intervalMs, parked, rpm())?.let { throw IllegalStateException(it) }
                     cable.writeMsg(OpenPort2.PROTOCOL_CAN, flags, msg)
-                    synchronized(lock) { recorder?.let { write(it, CanFrame(id, data, System.currentTimeMillis()), "Tx") } }
+                    synchronized(lock) { recorder?.let { write(it, CanFrame(id, data, System.currentTimeMillis()), sent = true) } }
                     n++
                     delay(intervalMs)
                 }
@@ -333,6 +359,132 @@ class CanController(
         }
     }
 
+    // ---- replay ----
+
+    /** A recording to play back: what the car sent, at most [CanReplay.MAX_MS] of it. */
+    class Replay(val name: String, val frames: List<CanFrame>) {
+        val lengthMs = frames.lastOrNull()?.timeMs ?: 0L
+        val counts = frames.groupingBy { it.id }.eachCount().toSortedMap()
+        val changing = CanReplay.changing(frames)
+        /** The IDs that can be played. */
+        val ids = counts.keys.filter { !CanReplay.refused(it) }
+    }
+
+    private val _replay = MutableStateFlow<Replay?>(null)
+    val replay: StateFlow<Replay?> = _replay.asStateFlow()
+    private val _replayIds = MutableStateFlow<Set<Int>>(emptySet())
+    val replayIds: StateFlow<Set<Int>> = _replayIds.asStateFlow()
+    /** The steps of the search so far; the last is the one to do now. */
+    private val _search = MutableStateFlow<List<ReplaySearch>>(emptyList())
+    val search: StateFlow<List<ReplaySearch>> = _search.asStateFlow()
+    /** How far the replay is, 0 to 1, or null. */
+    private val _playing = MutableStateFlow<Float?>(null)
+    val playing: StateFlow<Float?> = _playing.asStateFlow()
+    /** What the last replay sent, or null if the step hasn't been played to the end. */
+    private val _played = MutableStateFlow<String?>(null)
+    val played: StateFlow<String?> = _played.asStateFlow()
+    @Volatile private var stopPlaying = false
+
+    private fun useForReplay(r: Replay) {
+        stopPlaying = true
+        _replay.value = r
+        setReplayIds(r.ids.filter { it in r.changing }.toSet())
+    }
+
+    /** Chooses the IDs to play, and starts the search again. */
+    fun setReplayIds(ids: Set<Int>) {
+        stopPlaying = true
+        val r = _replay.value ?: return
+        _replayIds.value = ids.filter { it in r.ids }.toSet()
+        restartSearch()
+    }
+
+    fun restartSearch() {
+        stopPlaying = true
+        val frames = _replay.value?.frames.orEmpty().filter { it.id in _replayIds.value }
+        _played.value = null
+        _search.value = if (frames.isEmpty()) emptyList() else listOf(ReplaySearch(frames))
+    }
+
+    fun answer(reacted: Boolean) {
+        if (_playing.value != null || _played.value == null) return
+        val s = _search.value.lastOrNull() ?: return
+        _played.value = null
+        _search.value += s.answer(reacted)
+    }
+
+    fun searchBack() {
+        if (_playing.value != null || _search.value.size < 2) return
+        _played.value = null
+        _search.value = _search.value.dropLast(1)
+    }
+
+    fun loadReplay(uri: Uri) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                app.contentResolver.openInputStream(uri)!!.bufferedReader().useLines { CanRecording.read(it) }
+            }.onSuccess { frames ->
+                if (frames.isEmpty()) _message.value = "No frames in that file. It takes this app's recordings and SavvyCAN's (GVRET CSV)."
+                else useForReplay(Replay("Loaded file", frames))
+            }.onFailure { _message.value = "Couldn't read that file: ${it.message}" }
+        }
+    }
+
+    fun stopReplay() { stopPlaying = true }
+
+    /** Plays the step of the search to do now, checking [CanSend]'s and [CanReplay]'s limits before every frame. */
+    fun play(parked: Boolean) {
+        val cable = op
+        if (!listening || cable == null) { _message.value = "Press Listen first: replaying uses the cable."; return }
+        val step = _search.value.lastOrNull() ?: return
+        val plan = CanReplay.schedule(step.current)
+        if (plan.isEmpty()) return
+        CanSend.problem(plan[0].second.id, plan[0].second.data, 100, parked, rpm())?.let { _message.value = it; return }
+        if (!_sending.compareAndSet(expect = false, update = true)) return
+        stopPlaying = false
+        _played.value = null
+        _playing.value = 0f
+        scope.launch(Dispatchers.IO) {
+            var n = 0
+            txDone.set(0); txEcho.set(0)
+            try {
+                val start = System.currentTimeMillis()
+                val length = plan.last().first.coerceAtLeast(1)
+                for ((at, f) in plan) {
+                    // Waits in short steps, so Stop works in a gap too.
+                    while (!stopPlaying) {
+                        val wait = start + at - System.currentTimeMillis()
+                        if (wait <= 0) break
+                        delay(minOf(wait, 100))
+                    }
+                    if (stopPlaying) break
+                    if (op !== cable) throw IllegalStateException("the cable was closed")
+                    CanSend.problem(f.id, f.data, 100, parked, rpm())?.let { throw IllegalStateException(it) }
+                    check(!CanReplay.refused(f.id)) { "${CanHex.id(f.id)} isn't replayed" }
+                    cable.writeMsg(OpenPort2.PROTOCOL_CAN, 0, byteArrayOf(0, 0, (f.id shr 8).toByte(), f.id.toByte()) + f.data)
+                    synchronized(lock) { recorder?.let { write(it, CanFrame(f.id, f.data, System.currentTimeMillis()), sent = true) } }
+                    n++
+                    _playing.value = (at.toFloat() / length).coerceIn(0f, 1f)
+                    delay(CanReplay.MIN_GAP_MS)
+                }
+                val stopped = stopPlaying
+                delay(200)
+                val confirmed = maxOf(txDone.get(), txEcho.get())
+                log("CAN bus: replayed $n of ${plan.size} frames (${step.current.map { it.id }.distinct().joinToString { CanHex.id(it) }}), the cable confirmed $confirmed")
+                // Stopping early still lets you answer: you may have seen it already.
+                if (n > 0 && _search.value.lastOrNull() === step)
+                    _played.value = (if (stopped) "Stopped after " else "Played ") + "$n frames, the cable confirmed $confirmed."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = "Replay stopped: ${e.message}"
+            } finally {
+                _playing.value = null
+                _sending.value = false
+            }
+        }
+    }
+
     // ---- recording ----
 
     fun startRecording() {
@@ -342,7 +494,7 @@ class CanController(
             recordFile = f
             recordStart = System.currentTimeMillis()
             recorded = 0
-            recorder = f.bufferedWriter().also { it.write("Time (ms),Dir,ID,Len,Data\n") }
+            recorder = f.bufferedWriter().also { it.write(CanRecording.HEADER + "\n") }
         }
     }
 
@@ -360,15 +512,17 @@ class CanController(
                 w.close()
                 val name = "zzubiromerCan_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(recordStart)) + ".csv"
                 SaveReport.save(app, name, "text/csv", FOLDER) { out -> f.inputStream().use { it.copyTo(out) } }
+                val frames = f.useLines { CanRecording.read(it) }
                 f.delete()
+                useForReplay(Replay(name, frames))
                 name
             }.onSuccess { _message.value = "Saved $it ($recorded frames) in Download/$FOLDER." }
                 .onFailure { _message.value = "Couldn't save the recording: ${it.message}" }
         }
     }
 
-    private fun write(w: BufferedWriter, f: CanFrame, dir: String) {
-        w.write("${f.timeMs - recordStart},$dir,${CanHex.id(f.id)},${f.data.size},${CanHex.bytes(f.data)}\n")
+    private fun write(w: BufferedWriter, f: CanFrame, sent: Boolean) {
+        w.write(CanRecording.line(f, maxOf(0, f.timeMs - recordStart), sent) + "\n")
         recorded++
     }
 
