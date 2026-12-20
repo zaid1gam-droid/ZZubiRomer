@@ -4,7 +4,7 @@ ZZubiRomer shows and records live data from a Subaru's engine computer (ECU) on 
 using a Tactrix OpenPort 2.0 cable. It began as an unofficial port of the RomRaider logger and adds a ROM editor and ECU flashing.
 
 It has been tested on one car: a 2014 EDM Impreza STI with a Samsung S25+. Other Subarus may work
-but haven't been tried. The screenshots use simulated data.
+but haven't been tried. The screenshots were taken on that phone, most of them in the car.
 
 ## Contents
 
