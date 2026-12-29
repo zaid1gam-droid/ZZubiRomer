@@ -32,9 +32,11 @@ class ExternalSensors(
     private val app: Context,
     private val prefs: SharedPreferences,
     private val log: (String) -> Unit,
+    /** Picks out the adapter that is the K-line cable, if the logger uses one: no plugin may take it. */
+    private val kLineCable: (List<SerialAdapter>) -> SerialAdapter? = { null },
 ) {
     /** A row in the list of adapters: its key and what to call it. */
-    data class Adapter(val key: String, val label: String)
+    data class Adapter(val key: String, val label: String, val id: String = key)
 
     private val _enabled = MutableStateFlow(prefs.getStringSet(ENABLED, null).orEmpty().toSet())
     /** Ids of the plugins turned on. */
@@ -61,11 +63,18 @@ class ExternalSensors(
     private val inUse = ConcurrentHashMap<String, String>()
 
     fun refreshAdapters() {
-        _adapters.value = runCatching { findAdapters() }.getOrDefault(emptyList()).map { Adapter(it.key, it.label) }
+        _adapters.value = runCatching { findAdapters() }.getOrDefault(emptyList()).map { Adapter(it.key, it.label, it.id) }
     }
 
-    /** The adapters plugged in now. */
-    private fun findAdapters(): List<SerialAdapter> = UsbSerial.adapters(app)
+    /** The adapters plugged in now that a plugin can use. */
+    private fun findAdapters(): List<SerialAdapter> {
+        val all = UsbSerial.adapters(app)
+        val cable = kLineCable(all)?.key
+        return all.filter { it.key != cable }
+    }
+
+    /** The adapters that turned-on plugins have been given. */
+    fun givenAdapters(): Set<String> = _ports.value.filterKeys { it in _enabled.value }.values.toSet()
 
     fun setEnabled(id: String, on: Boolean) {
         _enabled.update { if (on) it + id else it - id }
@@ -132,7 +141,7 @@ class ExternalSensors(
     /** Opens the plugin's adapter and reads it until cancelled or the adapter goes. */
     private suspend fun run(plugin: ExternalPlugin) {
         val all = findAdapters()
-        _adapters.value = all.map { Adapter(it.key, it.label) }
+        _adapters.value = all.map { Adapter(it.key, it.label, it.id) }
         val wanted = _ports.value[plugin.id]
         val adapter = if (wanted != null) {
             all.firstOrNull { it.key == wanted } ?: throw IllegalStateException("Its adapter isn't plugged in")
@@ -144,7 +153,7 @@ class ExternalSensors(
         if (inUse.entries.any { it.key != plugin.id && it.value == adapter.key }) throw IllegalStateException("${adapter.label} is in use by another plugin")
         inUse[plugin.id] = adapter.key
         say(plugin.id, "Opening ${adapter.label}…")
-        val io: SerialIo = adapter.open(plugin.baud)
+        val io: SerialIo = adapter.open(plugin.baud, false)
         io.use { port ->
             val d = plugin.decoder()
             var lastData = 0L

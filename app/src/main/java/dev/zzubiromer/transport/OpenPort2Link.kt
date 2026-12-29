@@ -2,7 +2,6 @@ package dev.zzubiromer.transport
 
 import dev.zzubiromer.core.Hex
 import dev.zzubiromer.core.ModuleDef
-import dev.zzubiromer.core.ssm.SsmKLine
 import dev.zzubiromer.transport.OpenPort2.Companion as OP
 import dev.zzubiromer.transport.OpenPortStreamParser.Companion as P
 
@@ -14,14 +13,13 @@ internal fun shortHex(b: ByteArray): String =
  * SSM over K-line (ISO9141 4800 8N1) through the OpenPort 2.0. Channel set up the same
  * way as RomRaider's J2534ConnectionISO9141.
  */
-class OpenPort2KLineLink(private val op: OpenPort2, private val module: ModuleDef) : EcuLink {
+class OpenPort2KLineLink(private val op: OpenPort2, module: ModuleDef) : EcuLink {
     override val description = "OpenPort 2.0 K-line (ISO9141)"
     private val channel = OP.PROTOCOL_ISO9141
     private var filterId = -1
     private var connected = false
 
-    // Received K-line bytes; SSM frames are cut out of this stream.
-    private var rx = ByteArray(0)
+    private val frames = KLineFrames(module)
 
     override fun open() {
         op.openDevice()
@@ -38,29 +36,29 @@ class OpenPort2KLineLink(private val op: OpenPort2, private val module: ModuleDe
 
     override fun exchange(request: ByteArray, timeoutMs: Long): ByteArray {
         op.clearData(P.ISO9141)
-        rx = ByteArray(0)
+        frames.clear()
         op.writeMsg(channel, 0, request)
         return readFrame(timeoutMs) { "No ECU response (K-line) to ${shortHex(request)}" }
     }
 
     private fun readFrame(timeoutMs: Long, error: () -> String): ByteArray {
-        extractFrame()?.let { return it }
+        frames.next()?.let { return it }
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
             val left = deadline - System.currentTimeMillis()
             if (left <= 0) throw LinkException(error())
             val pkt = op.pollData(P.ISO9141, left) ?: continue
             if (!acceptPacket(pkt)) continue
-            extractFrame()?.let { return it }
+            frames.next()?.let { return it }
         }
     }
 
-    /** Adds a received K-line packet's bytes to [rx]; false if it isn't ECU data. */
+    /** Adds a received K-line packet's bytes to [frames]; false if it isn't ECU data. */
     private fun acceptPacket(pkt: OpenPortPacket.Data): Boolean {
         if (pkt.channel != P.ISO9141) return false
         // Loopback echoes of our own request arrive as TX_LB_* packets: ignore them.
         if (pkt.type != P.NORM_MSG) return false
-        rx += pkt.body
+        frames.add(pkt.body)
         return true
     }
 
@@ -70,7 +68,7 @@ class OpenPort2KLineLink(private val op: OpenPort2, private val module: ModuleDe
 
     override fun startContinuous(request: ByteArray) {
         op.clearData(P.ISO9141)
-        rx = ByteArray(0)
+        frames.clear()
         op.writeMsg(channel, 0, request)
     }
 
@@ -81,7 +79,7 @@ class OpenPort2KLineLink(private val op: OpenPort2, private val module: ModuleDe
             val pkt = op.pollData(P.ISO9141, 0) ?: break
             acceptPacket(pkt)
         }
-        while (true) frame = extractFrame() ?: break
+        while (true) frame = frames.next() ?: break
         return frame
     }
 
@@ -91,29 +89,7 @@ class OpenPort2KLineLink(private val op: OpenPort2, private val module: ModuleDe
         val giveUp = System.currentTimeMillis() + 2000
         while (op.pollData(P.ISO9141, 100) != null && System.currentTimeMillis() < giveUp) Unit
         op.clearData(P.ISO9141)
-        rx = ByteArray(0)
-    }
-
-    /** Returns the first complete, checksum-valid frame addressed to the tester; drops echoes. */
-    private fun extractFrame(): ByteArray? {
-        var i = 0
-        while (i < rx.size) {
-            val flen = SsmKLine.frameLength(rx, i, rx.size - i)
-            if (flen < 0) {
-                if (rx[i] == 0x80.toByte() && rx.size - i < 4) break // header incomplete
-                i++
-                continue
-            }
-            if (rx.size - i < flen) break // wait for more bytes
-            val frame = rx.copyOfRange(i, i + flen)
-            if (SsmKLine.checksum(frame) != frame.last()) { i++; continue }
-            rx = rx.copyOfRange(i + flen, rx.size)
-            i = 0
-            if (frame[1] == module.tester.last() && frame[2] == module.address.last()) return frame
-            // otherwise it was an echo of the request; keep scanning
-        }
-        if (i > 0) rx = rx.copyOfRange(i, rx.size)
-        return null
+        frames.clear()
     }
 
     override fun close() {

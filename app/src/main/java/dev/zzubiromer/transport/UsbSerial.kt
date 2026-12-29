@@ -2,6 +2,7 @@ package dev.zzubiromer.transport
 
 import android.content.Context
 import android.hardware.usb.UsbManager
+import com.hoho.android.usbserial.driver.FtdiSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import java.io.Closeable
@@ -18,8 +19,16 @@ class SerialAdapter(
     /** Stays the same while it's plugged in. */
     val key: String,
     val label: String,
-    val open: suspend (baud: Int) -> SerialIo,
+    /** The kind of USB chip, e.g. "Ftdi" or "Prolific". */
+    val chip: String = "",
+    /** Vendor and product id: the same after unplugging and plugging back in, unlike [key]. */
+    val id: String = key,
+    /** Opens it at 8N1. With [kLine] it's set up as a K-line cable. */
+    val open: suspend (baud: Int, kLine: Boolean) -> SerialIo,
 )
+
+/** Android asked, and the user said no. */
+class UsbDenied : IllegalStateException("USB permission denied")
 
 object UsbSerial {
 
@@ -32,13 +41,20 @@ object UsbSerial {
                 val d = driver.device
                 val chip = driver.javaClass.simpleName.removeSuffix("SerialDriver").ifBlank { "USB serial" }
                 val label = listOfNotNull(d.manufacturerNameOrNull(), d.productNameOrNull()).joinToString(" ").ifBlank { "$chip adapter" }
-                SerialAdapter(d.deviceName, "$label ($chip)") { baud ->
-                    if (!UsbBulkIo.requestPermission(context, usb, d)) throw IllegalStateException("USB permission denied")
+                SerialAdapter(d.deviceName, "$label ($chip)", chip, "%04x:%04x".format(d.vendorId, d.productId)) { baud, kLine ->
+                    if (!UsbBulkIo.requestPermission(context, usb, d)) throw UsbDenied()
                     val conn = usb.openDevice(d) ?: throw IllegalStateException("Couldn't open the adapter")
                     val port = driver.ports.first()
                     try {
                         port.open(conn)
                         port.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+                        if (kLine) {
+                            // DTR on, RTS off: on some cables RTS drives the L-line. Not every chip has these.
+                            runCatching { port.dtr = true }
+                            runCatching { port.rts = false }
+                            // FTDI holds received bytes for 16 ms unless told otherwise.
+                            runCatching { (port as? FtdiSerialDriver.FtdiSerialPort)?.latencyTimer = 4 }
+                        }
                     } catch (e: Exception) {
                         runCatching { port.close() }
                         throw e

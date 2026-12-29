@@ -44,7 +44,11 @@ import dev.zzubiromer.transport.EcuLink
 import dev.zzubiromer.transport.OpenPort2
 import dev.zzubiromer.transport.OpenPort2CanLink
 import dev.zzubiromer.transport.OpenPort2KLineLink
+import dev.zzubiromer.transport.SerialAdapter
+import dev.zzubiromer.transport.SerialKLineLink
 import dev.zzubiromer.transport.UsbBulkIo
+import dev.zzubiromer.transport.UsbDenied
+import dev.zzubiromer.transport.UsbSerial
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -71,6 +75,11 @@ enum class LinkKind(val label: String, val detail: String) {
     OPENPORT_KLINE("OpenPort 2.0 – K-line", "Standard and Extended parameters, slower (SSM over ISO9141, 4800 baud)"),
     OPENPORT_CAN("OpenPort 2.0 – CAN", "Fast, standard parameters; the ECU may refuse Extended ones (SSM over ISO15765, 500 kbps)"),
     OPENPORT_DUAL("OpenPort 2.0 – CAN + K-line", "Both at once: standard parameters over CAN, Extended ones over K-line"),
+    SERIAL_KLINE("K-line cable (VAG KKL 409.1)", "Standard and Extended parameters, slower. Logging, codes and learning values only"),
+    ;
+
+    /** SSM over K-line only. */
+    val isKLine: Boolean get() = this == OPENPORT_KLINE || this == SERIAL_KLINE
 }
 
 sealed interface ConnState {
@@ -308,7 +317,7 @@ class LoggerEngine(private val app: Application) {
     val maf by lazy { MafController(app, scope, rom, logs.file) }
 
     /** RomRaider's Plugins: wideband controllers and gauges on USB-to-serial adapters. */
-    val external by lazy { ExternalSensors(app, prefs, ::log) }
+    val external: ExternalSensors by lazy { ExternalSensors(app, prefs, ::log, ::kLineCable) }
 
     /** The ROM editor (Diagnostics tab), using the same ECU definition as the learning view. */
     val rom by lazy {
@@ -863,12 +872,12 @@ class LoggerEngine(private val app: Application) {
             var link: EcuLink? = null
             var opening: DualSession? = null
             try {
-                val transportId = if (kind == LinkKind.OPENPORT_KLINE) "iso9141" else "iso15765"
+                val transportId = if (kind.isKLine) "iso9141" else "iso15765"
                 val module = pickModule(protocol, transportId)
                 if (!quiet) log("Using module $module")
-                val ssm: SsmProtocol = if (kind == LinkKind.OPENPORT_KLINE) SsmKLine(module) else SsmCan(module)
-                val op = openCable(showProgress = !quiet)
-                val l = makeLink(op, kind, module)
+                val ssm: SsmProtocol = if (kind.isKLine) SsmKLine(module) else SsmCan(module)
+                val op = if (kind == LinkKind.SERIAL_KLINE) null else openCable(showProgress = !quiet)
+                val l = if (op == null) openKLineCable(module, reopening = quiet) else makeLink(op, kind, module)
                 link = l
                 if (!quiet) _conn.value = ConnState.Connecting("Initialising ECU…")
                 val s = LoggerSession(l, ssm, protocol)
@@ -879,14 +888,14 @@ class LoggerEngine(private val app: Application) {
                     val canRefused = _known.value?.first
                         ?.let { prefs.getStringSet(scanKey(it, LinkKind.OPENPORT_CAN), null) }.orEmpty().toSet()
                     DualSession(
-                        s, LoggerSession(OpenPort2KLineLink(op, kModule), SsmKLine(kModule), protocol),
+                        s, LoggerSession(OpenPort2KLineLink(op!!, kModule), SsmKLine(kModule), protocol),
                         canRefused,
                         kModule.fastPoll, ::log,
                     )
                 } else null
                 opening = d
                 val init = withContext(Dispatchers.IO) { d?.connect() ?: s.connect() }
-                op.openNote?.let(::log)
+                op?.openNote?.let(::log)
                 val fast = if (d != null) d.k != null && kModule.fastPoll else s.fastPollAvailable && module.fastPoll
                 return Opened(s, d, init, module, l.description, fast)
             } catch (e: Exception) {
@@ -908,13 +917,48 @@ class LoggerEngine(private val app: Application) {
     private suspend fun openCable(showProgress: Boolean = true): OpenPort2 {
         val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
         val device = UsbBulkIo.findOpenPort(usb)
-            ?: throw IllegalStateException("No OpenPort 2.0 found. Plug it in with a USB OTG adapter (and remove its SD card).")
+            ?: throw IllegalStateException(
+                "No OpenPort 2.0 found. Plug it in with a USB OTG adapter (and remove its SD card)." +
+                    runCatching { UsbSerial.adapters(app) }.getOrDefault(emptyList()).firstOrNull()
+                        ?.let { " ${it.label} is plugged in: if that's a K-line cable, choose K-line cable (VAG KKL 409.1)." }.orEmpty(),
+            )
         if (showProgress) _conn.value = ConnState.Connecting("Waiting for USB permission…")
         if (!UsbBulkIo.requestPermission(app, usb, device)) throw UsbDenied()
         return OpenPort2(withContext(Dispatchers.IO) { UsbBulkIo.open(usb, device) })
     }
 
-    private class UsbDenied : IllegalStateException("USB permission denied")
+    private val _kLineAdapter = MutableStateFlow(prefs.getString("kLineAdapter", null))
+    /** The adapter chosen as the K-line cable (its USB id); null means the app picks. */
+    val kLineAdapter: StateFlow<String?> = _kLineAdapter.asStateFlow()
+
+    fun setKLineAdapter(id: String?) {
+        _kLineAdapter.value = id
+        prefs.edit().apply { if (id == null) remove("kLineAdapter") else putString("kLineAdapter", id) }.apply()
+    }
+
+    /** The USB id of the K-line cable in use. */
+    @Volatile private var openKLineId: String? = null
+
+    /** Which of the adapters plugged in is the K-line cable; null if this connection doesn't use one. */
+    private fun kLineCable(all: List<SerialAdapter>): SerialAdapter? =
+        if (_linkKind.value != LinkKind.SERIAL_KLINE || !loggerActive) null
+        else SerialKLineLink.pick(all, _kLineAdapter.value, external.givenAdapters(), openKLineId)
+
+    private suspend fun openKLineCable(module: ModuleDef, reopening: Boolean): EcuLink {
+        val all = UsbSerial.adapters(app)
+        val adapter = SerialKLineLink.pick(all, _kLineAdapter.value, external.givenAdapters(), if (reopening) openKLineId else null)
+            ?: throw IllegalStateException(
+                if (all.isEmpty()) "No K-line cable found. Plug it in with a USB OTG adapter."
+                else "K-line cable not found. Plugged in: ${all.joinToString { it.label }}. Choose the right one under K-line cable."
+            )
+        if (!reopening) {
+            _conn.value = ConnState.Connecting("Opening ${adapter.label}…")
+            log("K-line cable: ${adapter.label}")
+        }
+        val io = withContext(Dispatchers.IO) { adapter.open(SerialKLineLink.BAUD, true) }
+        openKLineId = adapter.id
+        return SerialKLineLink(io, module, adapter.label)
+    }
 
     private fun makeLink(op: OpenPort2, kind: LinkKind, module: ModuleDef): EcuLink =
         if (kind == LinkKind.OPENPORT_KLINE) OpenPort2KLineLink(op, module) else OpenPort2CanLink(op, module)

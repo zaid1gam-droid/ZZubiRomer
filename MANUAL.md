@@ -41,7 +41,9 @@ but haven't been tried. The screenshots were taken on that phone, most of them i
 ## 2. What you need
 
 - A phone with **Android 10 or newer** that supports USB OTG (USB host)
-- A **Tactrix OpenPort 2.0**. Other cables and Bluetooth adapters aren't supported.
+- A **Tactrix OpenPort 2.0**, for everything in this manual. Bluetooth adapters aren't supported.
+- Or, for logging, trouble codes and learning values only, a **USB K-line cable** such as a VAG KKL 409.1
+  (since 0.76). See [K-line cable](#k-line-cable).
 - A **USB data cable** from the phone to the OpenPort, or an OTG adapter with the OpenPort's own
   cable. Charge-only cables don't work.
 - The OpenPort's **micro-SD card taken out**
@@ -92,15 +94,30 @@ phone upright, the page's icon and name are under the logo. Swiping doesn't chan
 
 | Option | What it reads | Speed | Use it when |
 |---|---|---|---|
-| **K-line** | Standard and Extended | Slowest | The car doesn't support the others, or as a fallback |
-| **CAN** | Standard. The ECU may refuse Extended ones. | Fast | You don't need Extended parameters |
-| **CAN + K-line** | Standard over CAN and Extended over K-line | Fast; Extended values update less often | The car supports both |
+| **OpenPort 2.0 – K-line** | Standard and Extended | Slowest | The car doesn't support the others, or as a fallback |
+| **OpenPort 2.0 – CAN** | Standard. The ECU may refuse Extended ones. | Fast | You don't need Extended parameters |
+| **OpenPort 2.0 – CAN + K-line** | Standard over CAN and Extended over K-line | Fast; Extended values update less often | The car supports both |
+| **K-line cable (VAG KKL 409.1)** | Standard and Extended | Slowest | You have a K-line cable instead of an OpenPort |
 
 As a guide, most Subarus before about 2008 need **K-line**. On the test car, CAN reads no Extended
 parameters and **CAN + K-line** is the best choice, at about 80 rows a second with 13 parameters. If
 K-line can't be opened in that mode, the app carries on over CAN alone.
 
 Change the connection while disconnected.
+
+### K-line cable
+
+A cheap USB cable with a K-line chip, sold as **VAG KKL 409.1**, can be used instead of an OpenPort. Plug it into the
+OBD port and the phone (with an OTG adapter), turn the ignition on, choose **K-line cable (VAG KKL 409.1)** and press **Connect**.
+
+> **Tested with one cable:** a VAG KKL 409.1 with an FTDI FT232R chip, on a 2014 EDM STI, on a USB hub together with an
+> Innovate wideband. These cables vary: some have a copied or different USB chip, so another one may not work.
+
+- **Works with it:** the dashboard, logging, trouble codes, learning values, Performance and the ROM editor's live trace.
+- **Needs an OpenPort:** the CAN connections, the CAN bus page, and reading, comparing or flashing the ROM.
+- **With a wideband adapter plugged in too**, the app takes the FTDI adapter that no plugin has been given as the
+  K-line cable. If it picks the wrong one, choose it under **Cable**, which shows below this option when there's more
+  than one adapter.
 
 ### Fast poll
 
@@ -1056,6 +1073,9 @@ WRX STI**.
 | Problem | What to try |
 |---|---|
 | **No OpenPort 2.0 found** | Check both ends of the cable, and that it's a data cable or OTG adapter. Take the micro-SD card out. If the phone can't power it, try a powered OTG hub. |
+| **No K-line cable found** | Check the cable and the OTG adapter. The USB chip has to be FTDI, CH340, Prolific or CP210x. |
+| **Nothing came back from the K-line cable, not even an echo** | Check that it's pushed into the OBD port and the ignition is on. With another adapter plugged in, choose the right one under **Cable** on the Connect page. Otherwise the cable may be faulty. |
+| **No ECU response (K-line cable)** | The cable works but the ECU didn't answer. Turn the ignition on and press **Retry**. |
 | **USB permission denied** | Press **Retry** and allow access. If Android doesn't ask, replug the cable. |
 | **The OpenPort isn't answering** | Unplug the USB end from the phone, wait 5 seconds, plug it back in and connect again. |
 | **The OpenPort stopped accepting data** | The same. If it keeps happening, suspect a worn cable, or lint in the phone's port. |

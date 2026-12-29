@@ -164,6 +164,7 @@ fun ConnectScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
                     }
                 }
             }
+            if (kind == LinkKind.SERIAL_KLINE) KLineAdapterRow(vm, busy)
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +254,25 @@ fun ConnectScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
 }
 
 private val ALARM_TEXT = Color(0xFFFF3B30)
+
+/** Which USB-to-serial adapter is the K-line cable. Only matters with more than one plugged in. */
+@Composable
+private fun KLineAdapterRow(vm: LoggerEngine, busy: Boolean) {
+    val chosen by vm.kLineAdapter.collectAsStateWithLifecycle()
+    val adapters by vm.external.adapters.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!busy) vm.external.refreshAdapters() }
+    if (busy || (chosen == null && adapters.size < 2)) return
+    Box(Modifier.padding(start = 28.dp)) {
+        TextButton(onClick = { vm.external.refreshAdapters(); open = true }) {
+            Text("Cable: " + (adapters.firstOrNull { it.id == chosen }?.label ?: if (chosen != null) "not plugged in" else "picked by the app"))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Let the app pick") }, onClick = { vm.setKLineAdapter(null); open = false })
+            adapters.forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { vm.setKLineAdapter(a.id); open = false }) }
+        }
+    }
+}
 
 /** RomRaider's Plugins menu: external sensors on USB-to-serial adapters. */
 @Composable

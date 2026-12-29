@@ -14,7 +14,8 @@ Subarus may work but haven't been tried. See [NOTES.md](NOTES.md) for what has b
 
 ## Features
 
-- **Connections:** K-line, CAN, or CAN + K-line together, with fast poll on K-line
+- **Connections:** K-line, CAN, or CAN + K-line together, with fast poll on K-line. Logging also works over a
+  VAG KKL 409.1 K-line cable (since 0.76, tested with one FTDI cable)
 - **Dashboard:** dials, tiles or live graphs, lowest/highest values, per-parameter alarms with a
   beep, optional redline and knock warnings, night mode
 - **Your layout:** drag gauges into order, set everything up offline, and save it as a profile
@@ -62,7 +63,8 @@ Not included: TCU logging.
 
 ## Install
 
-You need Android 10 or newer, an OpenPort 2.0, and a USB data cable or OTG adapter.
+You need Android 10 or newer, an OpenPort 2.0, and a USB data cable or OTG adapter. For logging only, a VAG KKL
+409.1 K-line cable can replace the OpenPort.
 
 1. Download the newest `ZZubiRomerV<version>.apk` from this repository's **Releases** page, if one
    has been published. Otherwise build it (below).

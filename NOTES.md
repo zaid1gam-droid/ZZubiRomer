@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2026-12-20 (0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+_Last updated: 2026-12-29 (0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
 0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 211 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.75.apk` (versionCode 75): the logger,
+and CAN. All 217 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.76.apk` (versionCode 76): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -147,7 +147,8 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.75.apk        latest installable build (0.75, 2026-12-20)
+dist/ZZubiRomerV0.76.apk        latest installable build (0.76, 2026-12-29)
+dist/ZZubiRomerV0.75.apk        0.75 (2026-12-20)
 dist/ZZubiRomerV0.74.apk        0.74 (2026-12-20)
 dist/ZZubiRomerV0.73.apk        0.73 (2026-12-20)
 dist/ZZubiRomerV0.72.apk        0.72 (2026-12-19)
@@ -740,6 +741,26 @@ and send frames to test them. The last page (`Tab.CAN`, icon `AppIcons.CanBus`).
   with 0x281 to show the result. Don't fake the compressor request to the ECU: it would bypass the A/C unit's protection.
 - Possible next steps: the body unit's diagnostic "active tests" (door locks, lights) as the dealer tool
   does them, once its address is known; graphing a code over time.
+
+## K-line cable (`transport/SerialKLineLink.kt`, 0.76)
+
+Asked for on 2026-12-29: the user's cable is a red "VAG 409.1 KKL" from AliExpress, sold as FTDI FT232RL + 9241A.
+**Works in the car** (user, 2026-12-29 16:18, 0.76): cable "FTDI FT232R USB UART", ECU id read, 168 of 621 parameters,
+fast poll at 13.7 samples/s, logging, with the Innovate wideband (Prolific) on the same USB hub; the right adapter was
+picked for each. DTR on / RTS off is fine on this cable. Other chips (CH340 etc.) are untested.
+
+- `LinkKind.SERIAL_KLINE`: the same `SsmKLine` protocol as the OpenPort's K-line, over a plain serial port at 4800 8N1.
+  Codes, learning values, scan and fast poll come with it. CAN, the CAN bus page and flashing still need the OpenPort.
+- **Echo:** the K-line returns everything sent. `KLineFrames` (now shared with `OpenPort2KLineLink`) skips it by its
+  addresses. No echo at all means no power, no K-line or the wrong adapter, so that has its own message.
+- **Reading:** one thread with 250 ms reads, as Android can lose bytes when short USB reads time out. `close()` waits for it.
+  FTDI latency timer 4 ms, DTR on, RTS off (RTS drives the L-line on some cables; a guess, look here first if a cable
+  gives no echo). Timeouts allow for the time a request takes on the wire (127 bytes = 265 ms).
+- **On opening** it listens for 150 ms and sends the 20-byte break if an ECU left in fast poll is still streaming.
+- **Which adapter:** `SerialKLineLink.pick`: the one chosen (prefs `kLineAdapter`, vendor:product id), else the first
+  FTDI one no turned-on plugin was given, else any. Plugins never get the K-line cable while it's in use
+  (`ExternalSensors.findAdapters`). When reopening after ignition off, only the same kind of adapter is accepted.
+- With an OpenPort connection chosen and no OpenPort, the error names any serial adapter and says what to choose.
 
 ## External sensors (Plugins)
 
