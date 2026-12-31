@@ -155,7 +155,8 @@ connect through a USB-to-serial adapter (Prolific, FTDI, CH340, CP210x), not thr
 2. Connect the LC-1's serial cable to the adapter.
 3. On **Connect**, under **Plugins**, check the adapter is listed (press **Refresh** if you plugged it
    in after opening the app). Press **Choose…** and turn on **Innovate Wideband AFR**.
-4. Press **Connect**. Allow USB access for the adapter when asked. The plugin's line says
+4. Press **Connect**. Allow USB access for the adapter when asked. Tick the box to always open ZZubiRomer
+   for it, if there is one, and Android stops asking each time (since 0.77). The plugin's line says
    **Reading from …** once values arrive.
 5. On **Parameters**, tick its sensor under **External sensors**.
 
@@ -250,13 +251,15 @@ many parameters means about half the samples per second for each.
 | <img src="docs/images/dials.jpg" width="240" alt="Dials"> | <img src="docs/images/tiles.jpg" width="240" alt="Tiles"> | <img src="docs/images/night.jpg" width="240" alt="Night mode"> |
 
 The top line shows samples per second. In CAN + K-line mode with Extended parameters selected, it
-shows both rates.
+shows both rates. The gauges update up to 20 times a second to keep the phone cooler (since 0.78); recordings,
+alarms, MIN and MAX use every sample.
 
 | Control | What it does |
 |---|---|
 | **Share** (next to Record) | Opens `Download/ZZubiRomer` to pick logs, then Android's share menu. Hold a file to select several. |
 | **Connect** | Shown in place of Record until the app is connected. Connects with the cable and mode chosen on the Connect page. |
 | **Record / Stop** | Starts and stops a recording |
+| **Disconnect** | Shown while connected (since 0.78). Saves the recording, if there is one, and disconnects from the car. On a narrow screen, such as a car's deck, it's a power symbol and Share is left out. |
 | **Graph** | Live graphs instead of gauges ([section 9](#9-live-graphs)) |
 | **Dials** | On: round gauges. Off: tiles. |
 | **Night** | Black and amber, with the screen dimmed while the Dashboard is open |
@@ -1077,6 +1080,7 @@ WRX STI**.
 | **Nothing came back from the K-line cable, not even an echo** | Check that it's pushed into the OBD port and the ignition is on. With another adapter plugged in, choose the right one under **Cable** on the Connect page. Otherwise the cable may be faulty. |
 | **No ECU response (K-line cable)** | The cable works but the ECU didn't answer. Turn the ignition on and press **Retry**. |
 | **USB permission denied** | Press **Retry** and allow access. If Android doesn't ask, replug the cable. |
+| **Android asks about USB access every time** | Tick the box to always open ZZubiRomer for that device before pressing **OK**. Each adapter has its own question. |
 | **The OpenPort isn't answering** | Unplug the USB end from the phone, wait 5 seconds, plug it back in and connect again. |
 | **The OpenPort stopped accepting data** | The same. If it keeps happening, suspect a worn cable, or lint in the phone's port. |
 | **No ECU response** | Turn the ignition on. Try another connection type. |

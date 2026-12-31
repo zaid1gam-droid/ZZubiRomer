@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The "deck" build only: shows the app on an Android Auto head unit while parked. Android Auto takes only games as
+    parked apps, so this build calls itself one. For personal testing with Android Auto's "Unknown sources" on;
+    don't publish it. The normal builds don't have any of this.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:appCategory="game">
+
+        <activity android:name=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,5 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android offers "always open", and so stops asking for USB access, only for the devices listed here. -->
 <resources>
     <!-- Tactrix OpenPort 2.0: VID 0x0403, PID 0xCC4D -->
     <usb-device vendor-id="1027" product-id="52301" />
+
+    <!-- USB-to-serial adapters (widebands, K-line cables): every chip UsbSerial can open. UsbFilterTest checks the list. -->
+    <!-- FTDI -->
+    <usb-device vendor-id="1027" product-id="24577" />
+    <usb-device vendor-id="1027" product-id="24592" />
+    <usb-device vendor-id="1027" product-id="24593" />
+    <usb-device vendor-id="1027" product-id="24596" />
+    <usb-device vendor-id="1027" product-id="24597" />
+    <!-- Prolific -->
+    <usb-device vendor-id="1659" product-id="8963" />
+    <usb-device vendor-id="1659" product-id="9123" />
+    <usb-device vendor-id="1659" product-id="9139" />
+    <usb-device vendor-id="1659" product-id="9155" />
+    <usb-device vendor-id="1659" product-id="9171" />
+    <usb-device vendor-id="1659" product-id="9187" />
+    <usb-device vendor-id="1659" product-id="9203" />
+    <!-- CH340, CH341 -->
+    <usb-device vendor-id="6790" product-id="29987" />
+    <usb-device vendor-id="6790" product-id="21795" />
+    <!-- CP210x -->
+    <usb-device vendor-id="4292" product-id="60000" />
+    <usb-device vendor-id="4292" product-id="60016" />
+    <usb-device vendor-id="4292" product-id="60017" />
 </resources>

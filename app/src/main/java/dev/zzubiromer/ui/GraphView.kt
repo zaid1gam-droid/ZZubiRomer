@@ -122,7 +122,7 @@ fun GraphView(vm: LoggerEngine, shown: List<LoggerParam>, night: Boolean, textCo
         }
         if (frozen != null) return@LaunchedEffect
         var last = 0L
-        while (true) withFrameMillis { if (it - last >= 30) { last = it; now.longValue = SystemClock.elapsedRealtime() } }
+        while (true) withFrameMillis { if (it - last >= 50) { last = it; now.longValue = SystemClock.elapsedRealtime() } }
     }
     val seriesOf: (Trace) -> Series? = { t -> frozen.let { if (it != null) it[t.key] else vm.telemetry.series(t.key) } }
 

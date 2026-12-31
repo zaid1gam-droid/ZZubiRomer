@@ -11,6 +11,17 @@ import androidx.compose.ui.unit.dp
 /** Tab icons drawn for this app. The colour comes from the tint, so black here is only a placeholder. */
 internal object AppIcons {
 
+    /** The power symbol, for Disconnect where there's no room for the word. */
+    val Power: ImageVector by lazy {
+        ImageVector.Builder("Power", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(7.4f, 6.45f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, x1 = 16.6f, y1 = 6.45f)
+                moveTo(12f, 3.5f); lineTo(12f, 12f)
+            }
+        }.build()
+    }
+
     /** A gauge: a dial open at the bottom, with its needle. */
     val Dial: ImageVector by lazy {
         ImageVector.Builder("Dial", 24.dp, 24.dp, 24f, 24f).apply {

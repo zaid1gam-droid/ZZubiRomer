@@ -33,6 +33,7 @@ import dev.zzubiromer.logger.DefoggerSwitch
 import dev.zzubiromer.logger.LearningReader
 import dev.zzubiromer.logger.LearningResult
 import dev.zzubiromer.logger.LoggerSession
+import dev.zzubiromer.logger.Pace
 import dev.zzubiromer.logger.Profile
 import dev.zzubiromer.logger.Reading
 import dev.zzubiromer.logger.Redline
@@ -973,6 +974,10 @@ class LoggerEngine(private val app: Application) {
             val reported = HashSet<String>()
             var hinted = false
             var lastTick = System.nanoTime()
+            // The screen gets 20 updates a second, which is plenty to look at and keeps the phone cooler.
+            // Recording, alarms, MIN/MAX, graphs and timed runs still use every reading.
+            val screen = Pace(SCREEN_MS)
+            var speed = 0.0
             while (isActive) {
                 val protocol = _protocol.value ?: break
                 val byId = protocol.params.associateBy { it.id }
@@ -1031,9 +1036,10 @@ class LoggerEngine(private val app: Application) {
                         params.all(d::viaK) -> d.poll(params, fast, units) + d.can.poll(extra, false, units)
                         else -> d.poll(params + extra, fast, units)
                     }
+                    val show = screen.due(SystemClock.elapsedRealtime())
                     val values = all - extra.map { it.id }.toSet() + external.readings(outside, units)
                     _fastPollActive.value = d?.fastPollActive ?: s.fastPollActive
-                    _kRate.value = d?.kRate ?: 0.0
+                    if (show) _kRate.value = d?.kRate ?: 0.0
                     val rejectedNow = d?.rejectedParams ?: s.rejectedParams
                     // A scan logs its own refusals; only report ones found while logging.
                     reported.addAll(scanRefused)
@@ -1079,17 +1085,18 @@ class LoggerEngine(private val app: Application) {
                         perf.feed(if (wb == null) all else all + external.readings(listOf(wb)) { PerfController.afrUnit(wb) })
                     }
                     track(params + outside, values)
-                    _readings.value = values
+                    if (show) _readings.value = values
                     synchronized(writerLock) {
                         writer?.takeUnless { ignition.off && !ignitionReset }?.let { w ->
                             w.write(writerIds, values)
-                            _recording.value = Recording(w.fileName, w.rows)
+                            if (show) _recording.value = Recording(w.fileName, w.rows)
                         }
                     }
                     val now = System.nanoTime()
                     val hz = 1e9 / (now - lastTick).coerceAtLeast(1)
                     lastTick = now
-                    _rate.value = if (_rate.value == 0.0) hz else _rate.value * 0.8 + hz * 0.2
+                    speed = if (speed == 0.0) hz else speed * 0.8 + hz * 0.2
+                    if (show) _rate.value = speed
                 } catch (e: Exception) {
                     if (!isActive || e is CancellationException) break
                     failures++
@@ -1380,6 +1387,9 @@ class LoggerEngine(private val app: Application) {
         private const val ALARM_LOG_MS = 10_000L
         /** How long the log is kept open with the car off. */
         private const val KEEP_LOG_MS = 60 * 60 * 1000L
+
+        /** How often the screen is given new readings. */
+        private const val SCREEN_MS = 50L
         private const val ENGINE_SPEED = "P8"
         private const val IGNITION_SWITCH = "S7"
         private val IGNITION_IDS = listOf(ENGINE_SPEED, IGNITION_SWITCH)

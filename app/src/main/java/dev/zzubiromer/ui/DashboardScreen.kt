@@ -172,6 +172,8 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
         modifier.fillMaxSize().then(if (night) Modifier.background(Color.Black) else Modifier)
     ) {
         val compact = isCompact()
+        // A car's deck: Disconnect is an icon, and Share is left to the phone.
+        val narrow = compact && LocalConfiguration.current.screenWidthDp < 760
         // Header: rate, recording, view and night switches. One slim row when there's little height.
         val status: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
@@ -179,16 +181,17 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
                     when {
                         compact && conn is ConnState.Waiting -> "Car is off: log paused"
                         compact && conn !is ConnState.Connected -> "Not connected"
+                        compact && kRate > 0 -> String.format(Locale.US, "CAN %.0f/s\nK-line %.0f/s", rate, kRate)
                         kRate > 0 -> String.format(Locale.US, "CAN %.1f/s · K-line %.1f/s", rate, kRate)
                         else -> String.format(Locale.US, "%.1f samples/s", rate) + if (fastActive) " · fast" else ""
                     },
-                    style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                    style = if (narrow) MaterialTheme.typography.labelSmall else if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
                     maxLines = if (compact) 2 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                     color = colors.text,
                 )
                 recording?.let {
-                    Text("● REC ${it.rows} rows", color = colors.warn, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text("● REC ${it.rows}${if (narrow) "" else " rows"}", color = colors.warn, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         }
@@ -239,6 +242,19 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
                 Text("Reset", color = colors.text, maxLines = 1)
             }
         }
+        // Saves the recording, if there is one, and frees the cable. Kept away from Record.
+        val disconnect: @Composable (Modifier) -> Unit = disconnect@{ m ->
+            if (conn !is ConnState.Connected && conn !is ConnState.Waiting) return@disconnect
+            if (narrow) {
+                IconButton(onClick = { vm.disconnect() }, modifier = m) {
+                    Icon(AppIcons.Power, contentDescription = "Disconnect", tint = colors.text)
+                }
+            } else {
+                TextButton(onClick = { vm.disconnect() }, modifier = m, contentPadding = PaddingValues(horizontal = if (compact) 6.dp else 12.dp)) {
+                    Text("Disconnect", color = colors.text, maxLines = 1)
+                }
+            }
+        }
         if (compact) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -248,7 +264,8 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
                 status(Modifier.weight(1f))
                 switches()
                 reset(Modifier)
-                share()
+                disconnect(Modifier)
+                if (!narrow) share()
                 record()
                 menu()
             }
@@ -265,6 +282,7 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 switches()
                 reset(Modifier.align(Alignment.CenterVertically))
+                disconnect(Modifier.align(Alignment.CenterVertically))
             }
         }
         // Offline, every selected gauge is there to be arranged and set up.

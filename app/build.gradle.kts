@@ -12,13 +12,19 @@ android {
         applicationId = "dev.zzubiromer"
         minSdk = 29
         targetSdk = 35
-        versionCode = 76
-        versionName = "0.76"
+        versionCode = 78
+        versionName = "0.78"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+        }
+        // For an Android Auto deck, parked only: see src/deck/AndroidManifest.xml. Built with assembleDeck.
+        create("deck") {
+            initWith(getByName("debug"))
+            versionNameSuffix = "-deck"
+            matchingFallbacks += "debug"
         }
     }
 

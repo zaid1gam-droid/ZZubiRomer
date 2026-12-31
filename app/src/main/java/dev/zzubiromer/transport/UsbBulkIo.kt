@@ -12,6 +12,8 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -112,10 +114,14 @@ class UsbBulkIo private constructor(
 
         private const val ACTION_USB_PERMISSION = "dev.zzubiromer.USB_PERMISSION"
 
+        /** How many of Android's USB questions are waiting for an answer. They only show on the phone's own screen. */
+        val asking = MutableStateFlow(0)
+
         /** Asks the user for access to [device]; returns true if granted. */
         suspend fun requestPermission(context: Context, usb: UsbManager, device: UsbDevice): Boolean {
             if (usb.hasPermission(device)) return true
-            return suspendCancellableCoroutine { cont ->
+            asking.update { it + 1 }
+            try { return suspendCancellableCoroutine { cont ->
                 val receiver = object : BroadcastReceiver() {
                     override fun onReceive(c: Context, intent: Intent) {
                         if (intent.action != ACTION_USB_PERMISSION) return
@@ -133,7 +139,7 @@ class UsbBulkIo private constructor(
                 val intent = Intent(ACTION_USB_PERMISSION).setPackage(context.packageName)
                 val pi = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_MUTABLE)
                 usb.requestPermission(device, pi)
-            }
+            } } finally { asking.update { it - 1 } }
         }
     }
 }

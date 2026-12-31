@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.SideEffect
@@ -48,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -78,6 +81,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import kotlinx.coroutines.launch
 import dev.zzubiromer.R
+import dev.zzubiromer.transport.UsbBulkIo
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -290,6 +294,7 @@ private fun App(vm: LoggerEngine) {
     SkinBackground(skin) {
     if (isCompact()) {
         CompactFrame(vm, pager, goTo, night, barColor)
+        AnswerOnPhone()
         return@SkinBackground
     }
     Scaffold(
@@ -336,5 +341,23 @@ private fun App(vm: LoggerEngine) {
     ) { padding ->
         Pages(vm, pager, Modifier.padding(padding)) { Screen(vm, it, Modifier) }
     }
+    AnswerOnPhone()
+    }
+}
+
+/** On a car's deck, says when Android is asking about USB access: that question only shows on the phone. */
+@Composable
+private fun AnswerOnPhone() {
+    val asking by UsbBulkIo.asking.collectAsStateWithLifecycle()
+    val display = LocalView.current.display ?: return
+    if (asking == 0 || display.displayId == Display.DEFAULT_DISPLAY) return
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, shadowElevation = 6.dp) {
+            Text(
+                "Look at your phone: Android is asking about USB access. Tick “always”, then press OK.",
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
     }
 }

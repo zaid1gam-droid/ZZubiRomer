@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2026-12-29 (0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+_Last updated: 2027-01-01 (0.78: gauges update 20 times a second, Disconnect on the Dashboard. 0.77: Android can remember USB access for serial adapters. 0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
 0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 217 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.76.apk` (versionCode 76): the logger,
+and CAN. All 221 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.78.apk` (versionCode 78): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -122,6 +122,25 @@ screen or its wording changes.
   It's signed with this PC's debug key, so updates install over the top only from this PC.
   For a permanent key, use Build → Generate Signed App Bundle or APK in Android Studio,
   where the user sets their own key password.
+- **Android Auto deck, parked only (2026-12-31):** `gradle assembleDeck` makes `app-deck.apk` (version `…-deck`), copied to
+  `dist/ZZubiRomerV<version>-deck.apk`. Its manifest (`app/src/deck/`) adds `CAR_LAUNCHER` and calls the app a game, the only
+  parked apps Android Auto takes; so it's for personal testing, not for the GitHub releases. Same ID and key as the normal
+  APK: they replace each other and keep the settings. It needs Android 15, Android Auto's Unknown sources, and wireless
+  Android Auto, as the cable has the phone's USB port. Checked on the emulator with 800x480 and 1280x720 second screens.
+  **Works on the user's deck (2026-12-31, parked, Pioneer + wireless adapter):** listed, opens, touch and scrolling work, live CAN +
+  K-line dashboard at about 60 readings/s through the OpenPort. To improve: the status text wraps in the top bar, only one row of
+  dials fits, and the version is cut off in the side strip. Seen once, cause unknown: the deck asking to "stop your car and check your
+  Android phone". While driving would need a templated IoT app installed through Google Play.
+- **USB access asked at every connection (0.77):** Android offers "always open", which also remembers the access, only for devices in
+  `res/xml/device_filter.xml`. It held just the OpenPort, so the user's Prolific wideband adapter asked every time. It now lists every
+  FTDI, Prolific, CH340/341 and CP210x chip the serial library opens (`UsbFilterTest` compares them). The question only shows on the
+  phone, so on a deck the app says to look there (`AnswerOnPhone`). **Not yet confirmed with the adapter or in the car.**
+- **Slower screen, same logging (0.78):** the user's phone got hot with Android Auto and logging. Every poll (about 60 a second) redrew
+  the dashboard; `LoggerEngine.startPolling` now gives the screen's flows (`readings`, `rate`, `kRate`, `recording`) new values at most every
+  50 ms (`logger/Pace.kt`), and `GraphView` redraws every 50 ms too. `track`, the CSV, alarms, `perf` and the ignition watch still get
+  every poll. On the emulator with 8 dials: 283 to 205 frames in 10 s, about 29 % less CPU (it can't draw 60 a second; the phone can, so
+  it should save more). **How much cooler the phone runs isn't known yet.** `DashboardScreen` also got Disconnect; under 760 dp wide (sideways)
+  it's a power icon, Share is left out and the rates go on two small lines.
 
 ## Layout
 
@@ -147,7 +166,12 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.76.apk        latest installable build (0.76, 2026-12-29)
+dist/ZZubiRomerV0.78.apk        latest installable build (0.78, 2027-01-01)
+dist/ZZubiRomerV0.78-deck.apk   0.78 for an Android Auto deck, a test build (2027-01-01)
+dist/ZZubiRomerV0.77.apk        0.77 (2027-01-01)
+dist/ZZubiRomerV0.77-deck.apk   0.77 for an Android Auto deck, a test build (2027-01-01)
+dist/ZZubiRomerV0.76.apk        0.76 (2026-12-29)
+dist/ZZubiRomerV0.76-deck.apk   0.76 for an Android Auto deck, a test build (2026-12-31)
 dist/ZZubiRomerV0.75.apk        0.75 (2026-12-20)
 dist/ZZubiRomerV0.74.apk        0.74 (2026-12-20)
 dist/ZZubiRomerV0.73.apk        0.73 (2026-12-20)
@@ -1001,11 +1025,11 @@ RomRaider's Plugins menu, ported in V1.3.6. Formats come from RomRaider's `com.r
 - **Phase 2 (Bluetooth ELM327): dropped** (user's decision, 2026-11-30). It can't match the OpenPort's
   logging: Extended parameters and learning values are unlikely over it, and it's slower.
 - **Dropped (user's decision, 2026-11-29):** Android Auto (Google blocks sideloaded Car App Library
-  apps in real cars). The ROM editor was dropped then too, but was added in V1.4.0 at the user's request.
+  apps in real cars); reopened 2026-12-31, see "Android Auto deck" under Building. The ROM editor was dropped then too, but was added in V1.4.0 at the user's request.
 - **ROM editor, not done:** flashing the car from the phone (it is behind a bench-testing switch
   until bench tests pass; see "Flashing"), editing axes,
   BitwiseSwitch tables, and a trace that averages a logged value (such as AFR) per cell.
-- **Head unit:** Pioneer DMH-Z5350BT, wired Android Auto only. No way found to run this app on it or
+- **Head unit:** Pioneer DMH-Z5350BT, wired Android Auto only (the user has a wireless adapter, which leaves the phone's USB port free). The deck build runs on it when parked; no way found to
   use its USB port for the OpenPort. No HDMI; the AV input shows video only when parked with the
   handbrake on (manual p. 60). An Android tablet is the suggestion if a bigger screen is wanted.
 - **iPhone port:** dropped (user's decision); iOS apps can't use the OpenPort over USB.
