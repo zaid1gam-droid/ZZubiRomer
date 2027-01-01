@@ -55,9 +55,10 @@ class LogFile(val name: String, val channels: List<Channel>, val timeMs: DoubleA
     /** Up to [max] channels to show first: rpm, boost, a wideband, knock, then the rest in order. */
     fun suggested(max: Int = 4): List<Int> {
         val withData = channels.indices.filter { channels[it].hasData }
+        val boost = withData.map { channels[it] }.filter { boostRank(it.name) > 0 }.maxByOrNull { boostRank(it.name) }
         val wanted = listOf(
             { c: Channel -> c.name.equals("Engine Speed", true) },
-            { c: Channel -> c.name.contains("Boost", true) || c.name.contains("Manifold Relative", true) },
+            { c: Channel -> c === boost },
             { c: Channel -> c.name.contains("Wideband", true) || c.name.contains("AFR", true) },
             { c: Channel -> c.name.contains("Feedback Knock", true) },
         )
@@ -69,6 +70,14 @@ class LogFile(val name: String, val channels: List<Channel>, val timeMs: DoubleA
 
     companion object {
         private val TITLE = Regex("^(.*?)\\s*\\(([^()]*)\\)$")
+
+        /** How well a channel shows boost, 0 for not at all. The standard reading stops at 18.43 psi, the 4-byte one doesn't. */
+        fun boostRank(name: String): Int = when {
+            name.startsWith("Manifold Relative Pressure (4-byte)", true) -> 3
+            name.contains("Manifold Relative", true) -> 2
+            name.contains("Boost", true) && !name.contains("Error", true) && !name.contains("Target", true) -> 1
+            else -> 0
+        }
 
         /** Reads a log; throws with a message for the user if it isn't one. */
         fun parse(name: String, text: String): LogFile {

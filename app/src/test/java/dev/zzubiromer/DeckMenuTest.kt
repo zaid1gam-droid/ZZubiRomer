@@ -1,5 +1,6 @@
 package dev.zzubiromer
 
+import dev.zzubiromer.logger.BoostSource
 import dev.zzubiromer.logger.DeckPage
 import dev.zzubiromer.logger.LogFile
 import dev.zzubiromer.logger.LogSummary
@@ -46,6 +47,30 @@ class DeckMenuTest {
         assertEquals("swaps", listOf("c", "b", "a", "", "", ""), DeckPage.put(listOf("a", "b", "c"), 0, "c"))
         assertEquals("same place", listOf("a", "b", "", "", "", ""), DeckPage.put(listOf("a", "b"), 0, "a"))
         assertEquals(listOf("a", "b", "", "", "", "x"), DeckPage.put(listOf("a", "b"), 5, "x"))
+    }
+
+    @Test fun boostPrefersTheReadingWithoutALimit() {
+        val both = mapOf("E113" to (22.4 to "psi relative"), "P25" to (18.43 to "psi"))
+        val b = BoostSource(setOf("P25", "E51", "E113"))
+        assertEquals("until it answers", listOf("E113", "P25"), b.needs())
+        assertEquals("refused over CAN", 18.43, b.psi(101.0) { id -> both[id]?.takeIf { id == "P25" } }, 0.001)
+        assertEquals(listOf("E113", "P25"), b.needs())
+        assertEquals(22.4, b.psi(Double.NaN, both::get), 0.001)
+        assertEquals("then alone", listOf("E113"), b.needs())
+
+        val old = BoostSource(setOf("P25", "E20"))
+        assertEquals("absolute, less 101 kPa", 22.0, old.psi(101.0) { if (it == "E20") 36.6488 to "psi absolute" else 18.43 to "psi" }, 0.01)
+        assertEquals("no air pressure", 18.43, BoostSource(setOf("E20")).psi(Double.NaN) { if (it == "E20") 36.6 to "psi absolute" else 18.43 to "psi" }, 0.001)
+        assertEquals(listOf("P25"), BoostSource(setOf("P25")).needs())
+        assertTrue(BoostSource(emptySet()).psi(101.0) { null }.isNaN())
+    }
+
+    @Test fun logsPreferItToo() {
+        val f = LogFile.parse(
+            "x.csv", "Time (msec),Boost Error* (psi),Manifold Relative Pressure (psi),Manifold Relative Pressure (4-byte)* (psi relative)\n0,30,1,1\n100,30,18.43,22.1\n",
+        )
+        assertEquals("Highest boost" to "22.10 psi relative", LogSummary.of(f)[1])
+        assertEquals(2, f.suggested(1).single())
     }
 
     @Test fun summaryOfALog() {

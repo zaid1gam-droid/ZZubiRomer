@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2027-01-01 (0.83: Connect and a parked-only More menu on the deck app. 0.82: road dyno on the deck app, saved by itself. 0.81: runs armed on the deck save their time slip. 0.80: timer on the deck app, Disconnect on the Logs page. 0.79: gives its gauges to a separate deck app for Android Auto, which can record. 0.78: gauges update 20 times a second, Disconnect on the Dashboard. 0.77: Android can remember USB access for serial adapters. 0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+_Last updated: 2027-01-01 (0.84: the dyno's boost no longer stops at 18.43 psi. 0.83: Connect and a parked-only More menu on the deck app. 0.82: road dyno on the deck app, saved by itself. 0.81: runs armed on the deck save their time slip. 0.80: timer on the deck app, Disconnect on the Logs page. 0.79: gives its gauges to a separate deck app for Android Auto, which can record. 0.78: gauges update 20 times a second, Disconnect on the Dashboard. 0.77: Android can remember USB access for serial adapters. 0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
 0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 232 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.83.apk` (versionCode 83): the logger,
+and CAN. All 234 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.84.apk` (versionCode 84): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -153,7 +153,9 @@ screen or its wording changes.
   **Road dyno on the deck (0.82, deck app 0.4):** message DYNO 5, the page's `dyno*` keys and `DeckPage.dynoResults`; older versions of either app
   ignore them. `PerfController.dynoBlock` says why it can't be armed, as the deck has no other place for it. A pull armed on the deck saves its
   sheet, or its readings if it can't be worked out. Checked on the emulator with a pretend car (2500 to 6500 rpm in 8 s, and a pull lifted too
-  early). **Not yet tried in the car.**
+  early). **In the car (0.83, 2027-01-01):** gear 3, 205.9 kW at 5950 rpm and 348 Nm at the wheels, about 78 readings a second. Boost sat at
+  exactly 18.43 psi from 5450 rpm: P25 is one byte, (255-128)*37/255. The user's tune targets 18 psi (low) and 21.54 psi (high). Since 0.84
+  `BoostSource` reads E113, or E51/E20 less the air pressure, and P25 only until that one answers (an ECU may refuse it over CAN).
   **More menu and Connect (0.83, deck app 0.5):** messages MENU 6, CONNECT 7, MENU_PAGE 11, SAY 12 and the page's `hint`, `parked`, `connect` keys;
   older versions of either app ignore them. `ui/DeckMenu.kt` makes every page, so menu changes mostly don't need a Play update; the deck app
   only shows them (`MenuScreen.kt`). Presses are refused unless `LoggerEngine.parked()`: connected, nothing armed, and `ParkedWatch` has seen speed 0
@@ -161,7 +163,8 @@ screen or its wording changes.
   Clearing codes needs rpm read as exactly 0. The deck's gauges are `LoggerEngine.deckGauges` (pref `deckGauges`).
   Android Auto allows five pages in a row, the last not a list, so deeper pages go by way of the gauges, whose template restarts the count
   (`GaugeScreen.reopen`). Lists are split at the car's own limit (six if unknown). Checked on the emulator with a pretend car, all of the menu,
-  including connecting while ZZubiRomer wasn't open. **Not yet tried in the car:** the host's page count, its list limit, and USB access from the deck.
+  including connecting while ZZubiRomer wasn't open. **In the car (the user, 2027-01-01):** Connect from the deck without opening ZZubiRomer, every More page and back, and closing when
+  the car moves all work. Not yet known: running alongside Google Maps directions, and heat and battery on a long drive.
 - **USB access asked at every connection (0.77):** Android offers "always open", which also remembers the access, only for devices in
   `res/xml/device_filter.xml`. It held just the OpenPort, so the user's Prolific wideband adapter asked every time. It now lists every
   FTDI, Prolific, CH340/341 and CP210x chip the serial library opens (`UsbFilterTest` compares them). The question only shows on the
@@ -197,7 +200,9 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.83.apk        latest installable build (0.83, 2027-01-01)
+dist/ZZubiRomerV0.84.apk        latest installable build (0.84, 2027-01-01)
+dist/ZZubiRomerV0.84-deck.apk   0.84 for an Android Auto deck when parked, a test build (2027-01-01)
+dist/ZZubiRomerV0.83.apk        0.83 (2027-01-01)
 dist/ZZubiRomerV0.83-deck.apk   0.83 for an Android Auto deck when parked, a test build (2027-01-01)
 dist/ZZubiRomerV0.82.apk        0.82 (2027-01-01)
 dist/ZZubiRomerV0.82-deck.apk   0.82 for an Android Auto deck when parked, a test build (2027-01-01)

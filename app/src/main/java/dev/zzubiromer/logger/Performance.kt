@@ -24,6 +24,33 @@ object PerfUnits {
 }
 
 /**
+ * Where the dyno's boost comes from. The standard reading stops at 18.43 psi (it's one byte), so one without a limit is used
+ * if the ECU gives it. Both are read until that one answers, as some ECUs refuse it over CAN. One per pull.
+ */
+class BoostSource(supported: Set<String>) {
+    private val wide = WIDE.firstOrNull { it in supported }
+    @Volatile private var answered = false
+
+    /** Parameter ids to read. */
+    fun needs(): List<String> = if (wide == null) listOf(STANDARD) else if (answered) listOf(wide) else listOf(wide, STANDARD)
+
+    /** Boost in psi, NaN if there's none. [read] gives a parameter's value and units, or null. */
+    fun psi(atmKpa: Double, read: (String) -> Pair<Double, String>?): Double {
+        val w = wide?.let(read)?.let { (v, u) -> PerfUnits.kpa(v, u) - if (wide in ABSOLUTE) atmKpa else 0.0 }
+        if (w != null && !w.isNaN()) { answered = true; return w / 6.894757 }
+        return read(STANDARD)?.let { (v, u) -> PerfUnits.psi(v, u) } ?: Double.NaN
+    }
+
+    private companion object {
+        const val STANDARD = "P25"
+        /** Manifold Absolute Pressure (4-byte) and (Direct): the air pressure has to come off. */
+        val ABSOLUTE = setOf("E51", "E20")
+        /** Manifold Relative Pressure (4-byte) first. */
+        val WIDE = listOf("E113") + ABSOLUTE
+    }
+}
+
+/**
  * A car as the road dyno needs it. Weights are with driver and fuel; ratios as in the gearbox.
  */
 data class CarProfile(

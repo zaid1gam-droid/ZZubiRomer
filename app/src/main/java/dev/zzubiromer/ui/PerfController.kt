@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
 import dev.zzubiromer.core.LoggerParam
+import dev.zzubiromer.logger.BoostSource
 import dev.zzubiromer.logger.CarProfile
 import dev.zzubiromer.logger.DragResult
 import dev.zzubiromer.logger.DragTimer
@@ -140,12 +141,13 @@ class PerfController(
     @Volatile private var usePedal = false
     /** The wideband plugin sensor giving the pull's A/F ratio, or null for the ECU's front sensor. */
     @Volatile private var pullAfr: LoggerParam.External? = null
+    @Volatile private var boost = BoostSource(emptySet())
     private var t0 = 0L
 
     /** Parameter ids to read while a run is armed (none otherwise). */
     fun needs(): List<String> = when {
         timer != null -> listOf(SPEED, RPM)
-        pull != null -> listOfNotNull(RPM, SPEED, PEDAL.takeIf { usePedal }, THROTTLE, IAT, ATM, AFR.takeIf { pullAfr == null }, BOOST)
+        pull != null -> listOfNotNull(RPM, SPEED, PEDAL.takeIf { usePedal }, THROTTLE, IAT, ATM, AFR.takeIf { pullAfr == null }) + boost.needs()
         else -> emptyList()
     }
 
@@ -199,6 +201,7 @@ class PerfController(
         usePedal = PEDAL in supported.orEmpty()
         pullAfr = wideband
         pullAfrName = wideband?.name ?: DynoResult.FRONT_SENSOR
+        boost = BoostSource(supported.orEmpty())
         pull = DynoPull()
         _dynoProblem.value = null
         t0 = System.nanoTime()
@@ -244,12 +247,13 @@ class PerfController(
         }
         pull?.let { p ->
             val plate = v(THROTTLE)?.value ?: Double.NaN
+            val atm = v(ATM)?.let { PerfUnits.kpa(it.value, it.units) } ?: Double.NaN
             val s = DynoSample(
                 seconds, rpm, speed, if (usePedal) v(PEDAL)?.value ?: Double.NaN else plate,
                 v(IAT)?.let { PerfUnits.celsius(it.value, it.units) } ?: Double.NaN,
-                v(ATM)?.let { PerfUnits.kpa(it.value, it.units) } ?: Double.NaN,
+                atm,
                 v(pullAfr?.id ?: AFR)?.let { PerfUnits.afr(it.value, it.units) } ?: Double.NaN,
-                v(BOOST)?.let { PerfUnits.psi(it.value, it.units) } ?: Double.NaN,
+                boost.psi(atm) { id -> v(id)?.let { it.value to it.units } },
                 plate,
             )
             if (s.rpm.isNaN() || s.throttle.isNaN()) return@let
@@ -440,7 +444,7 @@ class PerfController(
         const val IAT = "P11"
         const val ATM = "P24"
         const val AFR = "P58"
-        const val BOOST = "P25"
+
         const val FOLDER = "ZZubiRomer/performance"
         private const val CAR_PREFIX = "car_"
         private const val CAR_KEY = "carSelected"

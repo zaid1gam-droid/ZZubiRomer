@@ -473,6 +473,10 @@ button that connects with the connection chosen on the Connect page, so you need
 While a run is armed, the app reads only what it needs (speed, rpm, throttle, intake temperature,
 air pressure, A/F and boost) so readings come as often as possible.
 
+**Boost above 18.4 psi:** the standard **Manifold Relative Pressure** can't show more than 18.43 psi. Since 0.84 the dyno reads
+**Manifold Relative Pressure (4-byte)**, or another reading without that limit, if the ECU has one and answers it. For the Dashboard,
+the deck and recordings, tick the 4-byte one yourself on the Parameters page. Dyno sheets made before 0.84 can show too little boost.
+
 **Recording at the same time:** if you're recording, the app reads all your ticked parameters as
 well, so the timer and dyno get fewer readings:
 - **Timer:** fewer readings make the times less precise. The time slip shows how many readings a
