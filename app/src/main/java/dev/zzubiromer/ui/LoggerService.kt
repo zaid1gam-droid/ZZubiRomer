@@ -136,9 +136,10 @@ class LoggerService : Service() {
         private const val ACTION_DISCONNECT = "dev.zzubiromer.DISCONNECT"
         private const val EXTRA_USB = "usb"
 
-        fun start(context: Context, usb: Boolean) {
+        /** False if Android doesn't allow it, which it may not when the app isn't on screen. */
+        fun start(context: Context, usb: Boolean): Boolean {
             val i = Intent(context, LoggerService::class.java).putExtra(EXTRA_USB, usb)
-            runCatching { ContextCompat.startForegroundService(context, i) }
+            return runCatching { ContextCompat.startForegroundService(context, i) }.isSuccess
         }
 
         /**

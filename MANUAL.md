@@ -95,7 +95,7 @@ phone upright, the page's icon and name are under the logo. Swiping doesn't chan
 | Option | What it reads | Speed | Use it when |
 |---|---|---|---|
 | **OpenPort 2.0 – K-line** | Standard and Extended | Slowest | The car doesn't support the others, or as a fallback |
-| **OpenPort 2.0 – CAN** | Standard. The ECU may refuse Extended ones. | Fast | You don't need Extended parameters |
+| **OpenPort 2.0 – CAN** | Standard. The ECU may refuse Extended ones, unless its ROM is patched for CAN logging. | Fast | You don't need Extended parameters, or your ROM is patched |
 | **OpenPort 2.0 – CAN + K-line** | Standard over CAN and Extended over K-line | Fast; Extended values update less often | The car supports both |
 | **K-line cable (VAG KKL 409.1)** | Standard and Extended | Slowest | You have a K-line cable instead of an OpenPort |
 
@@ -383,6 +383,39 @@ Turn on **Graph** on the Dashboard.
 3. Press **Stop** to save. Disconnecting also saves.
 
 The file is written to the phone every second, so little is lost if Android closes the app.
+
+### On an Android Auto deck
+
+Since 0.79, a separate deck app can show your gauges on an Android Auto deck and has its own **Record** and **Stop** button.
+Since 0.80 it also has a Performance page.
+It's in private testing and can't be downloaded yet.
+
+- ZZubiRomer stays on the phone and does the logging. Connect there, or press **Connect** on the deck (since 0.83): it connects with
+  the cable and module set on the phone. If the phone asks for USB access, allow it there.
+- The deck shows two dials and four tiles, in the Dashboard's order. Gauges you enlarge on the Dashboard become the dials.
+- A gauge turns red when it does on the Dashboard.
+- While recording, REC and the row count show at the top left.
+- **Performance** (top right) swaps to the timer: press **Arm** with the car stopped, then launch. It shows the time, speed and distance,
+  then the 0-100 km/h, 0-60 mph, 1/8 and 1/4 mile results. It's the same timer as on the phone. Since 0.81 the time slip of
+  a run armed on the deck is saved by itself, in `Download/ZZubiRomer/performance`, unless you cancel it.
+- **Dyno**, on the timer's page (since 0.82), swaps to the road dyno, and **Timer** swaps back. Set the car, gear, A/F source and units
+  first, on the phone or under **More**. Press **Arm**, slow to about 2500 rpm in 3rd or 4th, then hold full throttle to near the limiter and lift. It shows
+  rpm, speed and time during the pull, then peak wheel power and torque, the engine estimate, peak boost and the A/F ratio at peak power.
+  The dyno sheet is saved by itself in the same folder. If the pull can't be worked out, the reason shows and its readings are saved
+  instead. Nothing is saved by itself if you press **Cancel**.
+- **Gauges** goes back to the gauges. While the timer or the dyno is armed, only what it needs is read, so the gauges mostly show a dash.
+- **More** (since 0.83) shows only while the car stands still. As soon as it moves, the deck goes back to the gauges. It's also hidden
+  while the timer or the dyno is armed, or if the ECU's speed can't be read.
+  - **Gauges on the deck:** pick a place (two dials, four tiles), then a parameter: first those ticked on the phone, or **All** for the rest.
+    Picking one that isn't ticked ticks it on the phone too, so it's also recorded. While recording, only ticked ones can be picked.
+    The phone's Dashboard keeps its own order. **Same as phone** makes the deck follow the Dashboard again.
+  - **Trouble codes:** read them, or clear them with the ignition on and the engine off. Clearing also resets what the ECU has learned.
+  - **Dyno setup:** car, gear, A/F source, units and SAE correction. Weight and tyre size are set on the phone.
+  - **Logs:** your latest recordings, with their length and peak figures.
+  - **Disconnect** saves the recording first, if there is one.
+  - Long lists are split into groups, as some cars only allow short ones. The ROM editor, flashing and the CAN page stay on the phone.
+- Use the timer and the dyno on a track or closed road only, with a passenger working the deck.
+- Set it up while parked, and leave the deck alone while driving.
 
 ### Switching the car off
 
@@ -845,6 +878,9 @@ with boot-mode recovery ready:
 ## 13. Logs page
 
 Look through a saved recording on the phone, without a computer.
+
+While connected, **Disconnect** is at the top (since 0.80). It saves the recording, if there is one, and disconnects from the car. It isn't
+shown while **Continue log after ignition off** is on; use the one on the Dashboard or Connect page then.
 
 | Upright | Sideways |
 |---|---|

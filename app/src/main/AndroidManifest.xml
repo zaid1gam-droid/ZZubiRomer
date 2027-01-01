@@ -43,5 +43,10 @@
             android:name=".ui.LoggerService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|dataSync" />
+
+        <!-- Readings for the separate Android Auto deck app; answers that app only (see DeckLinkService). -->
+        <service
+            android:name=".ui.DeckLinkService"
+            android:exported="true" />
     </application>
 </manifest>

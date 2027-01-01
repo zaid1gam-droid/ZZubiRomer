@@ -152,12 +152,16 @@ class PerfController(
     /** The wideband plugin sensor to hand to [feed] while a pull is armed, if one was chosen. */
     fun externalNeeded(): LoggerParam.External? = if (pull != null) pullAfr else null
 
-    /** [supported]: the connected ECU's parameter ids, or null if not connected. */
-    fun armTimer(supported: Set<String>?) {
+    /** Whether the armed run saves its own results: there's no Save button on a deck. */
+    @Volatile private var saveRun = false
+
+    /** [supported]: the connected ECU's parameter ids, or null if not connected. [save]: save the slip when the run ends. */
+    fun armTimer(supported: Set<String>?, save: Boolean = false) {
         if (supported == null) { _note.value = false to "Connect first."; return }
         if (SPEED !in supported) { _note.value = false to "This ECU doesn't give Vehicle Speed, which the timer needs."; return }
         cancel(quiet = true)
         val c = car
+        saveRun = save
         timer = DragTimer(speedFactor = 1 + c.speedCorrection / 100)
         t0 = System.nanoTime()
         _note.value = null
@@ -165,23 +169,34 @@ class PerfController(
         log("Timer armed")
     }
 
-    /** [pluginsOn]: the ids of the plugins turned on, for a wideband chosen as the A/F source. */
-    fun armDyno(supported: Set<String>?, pluginsOn: Set<String> = emptySet()) {
-        if (supported == null) { _note.value = false to "Connect first."; return }
+    /** Why the dyno can't be armed, or null if it can. */
+    fun dynoBlock(supported: Set<String>?, pluginsOn: Set<String>): String? {
+        if (supported == null) return "Connect first."
         val missing = listOf(RPM to "Engine Speed", THROTTLE to "Throttle Opening Angle").filter { it.first !in supported }
-        if (missing.isNotEmpty()) { _note.value = false to "This ECU doesn't give ${missing.joinToString { it.second }}, which the dyno needs."; return }
-        val c = car
-        c.problems().firstOrNull()?.let { _note.value = false to "Check the car profile: $it."; return }
-        val wideband = widebands().firstOrNull { it.id == _afrSource.value }
+        if (missing.isNotEmpty()) return "This ECU doesn't give ${missing.joinToString { it.second }}, which the dyno needs."
+        car.problems().firstOrNull()?.let { return "Check the car profile: $it." }
+        val wideband = chosenWideband()
         if (wideband != null && wideband.plugin !in pluginsOn) {
-            _note.value = false to "Turn on ${ExternalPlugins.plugin(wideband.plugin)?.name ?: wideband.plugin} under Plugins on the Connect page, " +
+            return "Turn on ${ExternalPlugins.plugin(wideband.plugin)?.name ?: wideband.plugin} under Plugins on the Connect page, " +
                 "or choose the ECU's front sensor for the A/F ratio."
-            return
         }
+        return null
+    }
+
+    private fun chosenWideband() = widebands().firstOrNull { it.id == _afrSource.value }
+
+    /**
+     * [pluginsOn]: the ids of the plugins turned on, for a wideband chosen as the A/F source. [save]: save the sheet when
+     * the pull ends, or its readings if it can't be worked out.
+     */
+    fun armDyno(supported: Set<String>?, pluginsOn: Set<String> = emptySet(), save: Boolean = false) {
+        dynoBlock(supported, pluginsOn)?.let { _note.value = false to it; return }
+        val wideband = chosenWideband()
         cancel(quiet = true)
-        pullCar = c
+        saveRun = save
+        pullCar = car
         pullGear = _gear.value.takeIf { it > 0 }
-        usePedal = PEDAL in supported
+        usePedal = PEDAL in supported.orEmpty()
         pullAfr = wideband
         pullAfrName = wideband?.name ?: DynoResult.FRONT_SENSOR
         pull = DynoPull()
@@ -225,7 +240,7 @@ class PerfController(
                 },
                 t.kmh, rpm, t.elapsed, t.distance,
             )
-            if (t.phase == DragTimer.Phase.DONE) { timer = null; finishTimer(t) }
+            if (t.phase == DragTimer.Phase.DONE) { timer = null; finishTimer(t); if (saveRun && t.result?.marks?.isNotEmpty() == true) saveSlip {} }
         }
         pull?.let { p ->
             val plate = v(THROTTLE)?.value ?: Double.NaN
@@ -248,7 +263,11 @@ class PerfController(
                 },
                 speed, rpm, if (p.samples.isEmpty()) 0.0 else seconds - p.samples.first().seconds,
             )
-            if (p.phase == DynoPull.Phase.DONE) { pull = null; finishPull(p) }
+            if (p.phase == DynoPull.Phase.DONE) {
+                pull = null
+                finishPull(p)
+                if (saveRun) { if (_dynoProblem.value == null) saveDyno {} else saveReadings() }
+            }
         }
     }
 
@@ -275,8 +294,8 @@ class PerfController(
         }
         lastPull = ArrayList(p.samples)
         lastPullStart = System.currentTimeMillis()
-        _live.value = PerfLive()
         recompute(announce = true)
+        _live.value = PerfLive() // after the result, so the one before it never shows again
     }
 
     /** Works the last pull out again, for instance after changing the correction. */

@@ -1,13 +1,13 @@
 # Project notes
 
-_Last updated: 2027-01-01 (0.78: gauges update 20 times a second, Disconnect on the Dashboard. 0.77: Android can remember USB access for serial adapters. 0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
+_Last updated: 2027-01-01 (0.83: Connect and a parked-only More menu on the deck app. 0.82: road dyno on the deck app, saved by itself. 0.81: runs armed on the deck save their time slip. 0.80: timer on the deck app, Disconnect on the Logs page. 0.79: gives its gauges to a separate deck app for Android Auto, which can record. 0.78: gauges update 20 times a second, Disconnect on the Dashboard. 0.77: Android can remember USB access for serial adapters. 0.76: VAG KKL K-line cable as a fourth connection. 0.75: Replay tab, recordings in SavvyCAN format. 0.74: Flip removed, interval under the bytes, Find sends whole frames. 0.73: Send tab reworked; 374 switches the rear demister. 0.72: Listen and Connect take the cable from each other. 0.71: doors, locks, seatbelt and climate codes confirmed on the car. 0.70: Hold to send fixed. 0.69: brake codes confirmed on the car. 0.68: CAN bus page. 0.67: pages reordered, Connect button on Performance, Back in MAF scaling, channel count.
 0.66: MAF scaling tool on the Logs page. 0.65: Logs graph labels no longer overlap. 0.64: Logs page to look through a saved recording, Compare pulls on the Road dyno card. 0.63: saved files named zzubiromer, ROM reads in Rom Tunes, dyno seconds log names its A/F source. 0.62: long CAN replies fixed; reading the ROM works in the car. 0.61: swipe between pages, page name under the logo. 0.60: the menu is at the top right sideways too. 0.59: bigger gauges fill their space, half the width sideways. 0.58: pages moved into the menu, double-size gauges, full-width dashboard sideways. 0.57: the recorded trace shows on the graphs. 0.56: 12.2 V limit for runs that don't write, results under their step. 0.55: fixes from the first flash session in the car. 0.54: read a ROM that isn't in the definitions. 0.53: read the ROM from the ECU, simulator-tested only. 0.52: map units and 2D/3D map graphs. 0.51: the dyno's A/F can come from a wideband plugin. 0.50 in the car; manual screenshots retaken from the phone. Renamed from RR Logger to ZZubiRomer at 0.50: see "Rename to ZZubiRomer")_
 
 ## Status
 
 **The logger works in the car.** It's tested on a 2014 EDM Impreza STI (ROM AZ1N100M, ECU id
 8B32783107) with a Samsung S25+, a USB OTG adapter and a Tactrix OpenPort 2.0, over both K-line
-and CAN. All 221 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.78.apk` (versionCode 78): the logger,
+and CAN. All 232 unit tests pass. The latest installable build is `dist/ZZubiRomerV0.83.apk` (versionCode 83): the logger,
 the ROM editor and ECU flashing (read, compare and test write; real writes are for bench testing only,
 see "Flashing"). Entries below dated before 2026-12-10 use the old name, RR Logger, and its V1.x/V2
 version numbers.
@@ -51,6 +51,8 @@ version numbers.
 - The request is the same as RomRaider's, which itself uses K-line for learning values on CAN
   cars. Not checked: whether desktop RomRaider can read them over CAN on this car.
 - This also explains the 2026-11-28 23:00 CAN disconnects, if an Extended one was ticked.
+- **With a CAN-logging patch in the ROM, Extended parameters do read over CAN (2027-01-01, the user's report on this car).** Plain CAN is then the
+  mode to use: CAN + K-line still sends Extended ones over K-line. Speed and how many of the 61 read aren't known yet.
 - **CAN + K-line mode** was built to get round this (below). First car trial 2026-11-29: the
   cable and ECU do allow both at once (171 of 171 parameters, Extended 61 of 61, K-line
   17-21/s), with two problems:
@@ -130,7 +132,36 @@ screen or its wording changes.
   **Works on the user's deck (2026-12-31, parked, Pioneer + wireless adapter):** listed, opens, touch and scrolling work, live CAN +
   K-line dashboard at about 60 readings/s through the OpenPort. To improve: the status text wraps in the top bar, only one row of
   dials fits, and the version is cut off in the side strip. Seen once, cause unknown: the deck asking to "stop your car and check your
-  Android phone". While driving would need a templated IoT app installed through Google Play.
+  Android phone". For driving, see "Gauges on the deck while driving" below.
+- **Gauges on the deck while driving (0.79, `ui/DeckLinkService.kt`):** a separate app, ZZ Deck Test (its own folder, `../ZZDeckTest`), draws the
+  page; it has to come from Google Play, and this way the ROM editor and flasher don't. ZZubiRomer does all the work with the car. The deck
+  app binds to `DeckLinkService` and gets a page of readings (a `Messenger` with a Bundle) at most every 50 ms, only when something changed,
+  and at least every second so it can tell the link is alive. All it can ask for is Record and Stop, and since 0.80 Arm and Cancel for the timer. Only the package
+  `dev.zzubiromer.decktest` is answered; its signature isn't checked, as Google Play signs it with its own key. `logger/DeckPage.kt` picks
+  the gauges: enlarged ones become the two dials, then the first others; the next four are tiles. A gauge is red by the same rule as on the
+  Dashboard (`LoggerEngine.showsWarning`). The message numbers are also in the deck app's `ZZLink.kt`: change both, and `VERSION`, together.
+  Checked on the emulator with a pretend car in a throwaway copy: about 19 pages a second, a red alarm, Record and Stop from the deck's
+  button, and it recovers when ZZubiRomer is killed. **Works in the car, parked (2027-01-01, S25+, Pioneer, wireless adapter):** live
+  gauges, enlarged gauges become the dials, Record from the deck. Its log: 3466 rows in 73 s, 47.5 a second with 23 parameters, longest gap
+  41 ms. Not yet known: driving with 0.2, phone heat, Google Maps alongside. The Performance page (0.80, deck app 0.3) is `PerfController`'s own timer; the page
+  carries its state and `DeckPage.results`. A dyno run armed on the phone is never replaced from the deck. Checked on the emulator with a pretend
+  car launching at 14 km/h a second: 0-100 in 7.14 s, as it should be. **Works in the car
+  (2027-01-01):** a run armed on the deck gave 10.17 s, 83 km/h, 154 m. It wasn't saved, as only the phone had Save; since 0.81 a run armed on the
+  deck saves its slip when it ends, if it reached any mark (not when cancelled). Log from the same drive: 6620 rows in 148 s, 44.6 a second with
+  23 parameters, longest gap 36 ms. About 10 % battery in about 15 minutes (the user's figure). The deck doesn't seem to report a
+  bigger visible area when it hides the buttons, so "Tap for buttons" doesn't show.
+  **Road dyno on the deck (0.82, deck app 0.4):** message DYNO 5, the page's `dyno*` keys and `DeckPage.dynoResults`; older versions of either app
+  ignore them. `PerfController.dynoBlock` says why it can't be armed, as the deck has no other place for it. A pull armed on the deck saves its
+  sheet, or its readings if it can't be worked out. Checked on the emulator with a pretend car (2500 to 6500 rpm in 8 s, and a pull lifted too
+  early). **Not yet tried in the car.**
+  **More menu and Connect (0.83, deck app 0.5):** messages MENU 6, CONNECT 7, MENU_PAGE 11, SAY 12 and the page's `hint`, `parked`, `connect` keys;
+  older versions of either app ignore them. `ui/DeckMenu.kt` makes every page, so menu changes mostly don't need a Play update; the deck app
+  only shows them (`MenuScreen.kt`). Presses are refused unless `LoggerEngine.parked()`: connected, nothing armed, and `ParkedWatch` has seen speed 0
+  for 1.5 s with a reading under 3 s old (20 s around reading or clearing codes). While the deck listens, speed and rpm are always read.
+  Clearing codes needs rpm read as exactly 0. The deck's gauges are `LoggerEngine.deckGauges` (pref `deckGauges`).
+  Android Auto allows five pages in a row, the last not a list, so deeper pages go by way of the gauges, whose template restarts the count
+  (`GaugeScreen.reopen`). Lists are split at the car's own limit (six if unknown). Checked on the emulator with a pretend car, all of the menu,
+  including connecting while ZZubiRomer wasn't open. **Not yet tried in the car:** the host's page count, its list limit, and USB access from the deck.
 - **USB access asked at every connection (0.77):** Android offers "always open", which also remembers the access, only for devices in
   `res/xml/device_filter.xml`. It held just the OpenPort, so the user's Prolific wideband adapter asked every time. It now lists every
   FTDI, Prolific, CH340/341 and CP210x chip the serial library opens (`UsbFilterTest` compares them). The question only shows on the
@@ -139,7 +170,7 @@ screen or its wording changes.
   the dashboard; `LoggerEngine.startPolling` now gives the screen's flows (`readings`, `rate`, `kRate`, `recording`) new values at most every
   50 ms (`logger/Pace.kt`), and `GraphView` redraws every 50 ms too. `track`, the CSV, alarms, `perf` and the ignition watch still get
   every poll. On the emulator with 8 dials: 283 to 205 frames in 10 s, about 29 % less CPU (it can't draw 60 a second; the phone can, so
-  it should save more). **How much cooler the phone runs isn't known yet.** `DashboardScreen` also got Disconnect; under 760 dp wide (sideways)
+  it should save more). **2027-01-01: the user says the phone was warmer with the deck app (0.79, parked, short session) but not as hot as before; a long drive isn't checked.** `DashboardScreen` also got Disconnect; under 760 dp wide (sideways)
   it's a power icon, Share is left out and the rates go on two small lines.
 
 ## Layout
@@ -166,7 +197,17 @@ app/src/test/                   unit tests; the simulator (SimulatedEcuLink) and
                                 sample definitions live only here
 tools/make_logo.ps1             draws all the artwork: icon.svg, the launcher and themed icons,
                                 and the banner logos (logo_<skin>.png)
-dist/ZZubiRomerV0.78.apk        latest installable build (0.78, 2027-01-01)
+dist/ZZubiRomerV0.83.apk        latest installable build (0.83, 2027-01-01)
+dist/ZZubiRomerV0.83-deck.apk   0.83 for an Android Auto deck when parked, a test build (2027-01-01)
+dist/ZZubiRomerV0.82.apk        0.82 (2027-01-01)
+dist/ZZubiRomerV0.82-deck.apk   0.82 for an Android Auto deck when parked, a test build (2027-01-01)
+dist/ZZubiRomerV0.81.apk        0.81 (2027-01-01)
+dist/ZZubiRomerV0.81-deck.apk   0.81 for an Android Auto deck when parked, a test build (2027-01-01)
+dist/ZZubiRomerV0.80.apk        0.80 (2027-01-01)
+dist/ZZubiRomerV0.80-deck.apk   0.80 for an Android Auto deck when parked, a test build (2027-01-01)
+dist/ZZubiRomerV0.79.apk        0.79 (2027-01-01)
+dist/ZZubiRomerV0.79-deck.apk   0.79 for an Android Auto deck when parked, a test build (2027-01-01)
+dist/ZZubiRomerV0.78.apk        0.78 (2027-01-01)
 dist/ZZubiRomerV0.78-deck.apk   0.78 for an Android Auto deck, a test build (2027-01-01)
 dist/ZZubiRomerV0.77.apk        0.77 (2027-01-01)
 dist/ZZubiRomerV0.77-deck.apk   0.77 for an Android Auto deck, a test build (2027-01-01)

@@ -167,6 +167,11 @@ fun LogsScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
     var noKnock by remember(file) { mutableStateOf(false) }
     val mafShowing by vm.maf.showing.collectAsStateWithLifecycle()
     if (mafShowing) { MafScreen(vm, modifier); return }
+    val conn by vm.conn.collectAsStateWithLifecycle()
+    val keepLog by vm.keepLog.collectAsStateWithLifecycle()
+    val recording by vm.recording.collectAsStateWithLifecycle()
+    // With "Continue log after ignition off" on, a log is meant to stay open, so there's no Disconnect here.
+    val canDisconnect = !keepLog && (conn is ConnState.Connected || conn is ConnState.Waiting)
 
     val f0 = file
     if (compact && f0 != null) {
@@ -181,11 +186,19 @@ fun LogsScreen(vm: LoggerEngine, modifier: Modifier = Modifier) {
                 selected.forEachIndexed { k, i ->
                     FilterChip(true, onClick = { logs.toggle(i) }, label = { Text(f0.channels[i].name, color = LINES[k % LINES.size], maxLines = 1) })
                 }
+                if (canDisconnect) OutlinedButton(onClick = { vm.disconnect() }) { Text("Disconnect") }
             }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             LogPlot(f0, selected, view, logs::setView, Modifier.weight(1f).fillMaxWidth())
         }
     } else Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (canDisconnect) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                recording?.let { "Recording: ${String.format(Locale.US, "%,d", it.rows)} rows. Disconnect saves it." } ?: "Connected to the car",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { vm.disconnect() }, modifier = Modifier.padding(start = 8.dp)) { Text("Disconnect") }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(file?.name ?: "No log open", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -347,12 +347,7 @@ fun DashboardScreen(vm: LoggerEngine, modifier: Modifier = Modifier, menu: @Comp
             // Nothing warns unless the user set it up.
             val warn = !on && (warnings[key] ?: (redlines[key] != null && alarm == null))
             val line = redlines[key].takeIf { warn }
-            val over = when {
-                r == null || p is LoggerParam.Switch -> false
-                on -> vm.telemetry.alarmShowing(key, SystemClock.elapsedRealtime())
-                !warn -> false
-                else -> Redline.warn(p.name, r.value, line)
-            }
+            val over = vm.showsWarning(p, r)
             // An alarm that has gone off stays marked until Reset.
             val latched = p !is LoggerParam.Switch && vm.telemetry.latched(key)
             val zone = if (on) alarm!!.threshold to alarm.above else line?.let { it to true }

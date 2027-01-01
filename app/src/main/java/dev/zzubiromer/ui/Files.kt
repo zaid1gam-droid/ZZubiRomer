@@ -67,6 +67,23 @@ fun shareFiles(context: Context, uris: List<Uri>) {
     context.startActivity(Intent.createChooser(send, "Share logs"))
 }
 
+/** The recordings this app made, newest first: file name and address. */
+fun recordings(context: Context): List<Pair<String, Uri>> {
+    val found = mutableListOf<Pair<String, Uri>>()
+    context.contentResolver.query(
+        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+        arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+        "${MediaStore.Downloads.RELATIVE_PATH} = ?", arrayOf(Environment.DIRECTORY_DOWNLOADS + "/ZZubiRomer/"), null,
+    )?.use { c ->
+        while (c.moveToNext()) {
+            val name = c.getString(1) ?: continue
+            if (!name.startsWith("zzubiromerLog_") || !name.endsWith(".csv")) continue
+            found += name to Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0).toString())
+        }
+    }
+    return found.sortedByDescending { it.first } // the date is in the name
+}
+
 /**
  * Profile files in Download/ZZubiRomer/profiles. Android shows an app only the files it made
  * itself, so ones from another phone (or from before a reinstall) are opened with the picker.

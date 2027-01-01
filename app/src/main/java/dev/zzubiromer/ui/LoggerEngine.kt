@@ -34,6 +34,7 @@ import dev.zzubiromer.logger.LearningReader
 import dev.zzubiromer.logger.LearningResult
 import dev.zzubiromer.logger.LoggerSession
 import dev.zzubiromer.logger.Pace
+import dev.zzubiromer.logger.ParkedWatch
 import dev.zzubiromer.logger.Profile
 import dev.zzubiromer.logger.Reading
 import dev.zzubiromer.logger.Redline
@@ -261,6 +262,17 @@ class LoggerEngine(private val app: Application) {
     fun warningOn(key: String): Boolean =
         _warnings.value[key] ?: (_redlines.value[key] != null && _alarms.value[key] == null)
 
+    /** Whether a gauge showing [r] is red now: its alarm, or the redline and knock warnings if the user asked for them. */
+    fun showsWarning(p: LoggerParam, r: Reading?): Boolean {
+        if (r == null || p is LoggerParam.Switch) return false
+        val key = Redline.key(p.id, r.units)
+        return when {
+            _alarms.value[key]?.enabled == true -> telemetry.alarmShowing(key, SystemClock.elapsedRealtime())
+            !warningOn(key) -> false
+            else -> Redline.warn(p.name, r.value, _redlines.value[key])
+        }
+    }
+
     private val _scales = MutableStateFlow(
         prefs.all.filterKeys { it.startsWith(SCALE_PREFIX) }
             .mapNotNull { (k, v) -> (v as? String)?.let(GaugeRange::decode)?.let { k.removePrefix(SCALE_PREFIX) to it } }
@@ -313,6 +325,29 @@ class LoggerEngine(private val app: Application) {
     }
 
     private fun toast(text: String) = Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+
+    // ---- the deck app (see DeckLinkService) ----
+    /** Set while the deck app is showing: speed and rpm are then always read, for its parked-only menu. */
+    @Volatile var deckWatching = false
+        set(on) { if (on != field) parkedWatch.reset(); field = on }
+    private val parkedWatch = ParkedWatch()
+    @Volatile private var deckReadAt = 0L
+    /** The last engine speed read for the deck app's menu. */
+    @Volatile var deckRpm = Double.NaN
+        private set
+
+    /** Whether the car is known to be standing still, with no timed run or pull armed. */
+    fun parked(): Boolean = _conn.value is ConnState.Connected && perf.live.value.mode == PerfMode.NONE &&
+        parkedWatch.parked(SystemClock.elapsedRealtime(), busy = _codes.value is Job2.Busy)
+
+    private val _deckGauges = MutableStateFlow(prefs.getString("deckGauges", null)?.split(','))
+    /** The deck's own gauges, if chosen there: two dials, then four tiles, "" for an empty place. Null: as on the Dashboard. */
+    val deckGauges: StateFlow<List<String>?> = _deckGauges.asStateFlow()
+
+    fun setDeckGauges(ids: List<String>?) {
+        _deckGauges.value = ids
+        prefs.edit().apply { if (ids == null) remove("deckGauges") else putString("deckGauges", ids.joinToString(",")) }.apply()
+    }
 
     /** The MAF scaling tool, opened from the Logs page. */
     val maf by lazy { MafController(app, scope, rom, logs.file) }
@@ -846,7 +881,7 @@ class LoggerEngine(private val app: Application) {
                 if (_fastPollSupported.value) log("Fast poll available")
                 _conn.value = ConnState.Connected(init.ecuId, transportLabel)
                 telemetry.clear()
-                LoggerService.start(app, usb = true)
+                if (!LoggerService.start(app, usb = true)) log("Android refused background logging: open ZZubiRomer on the phone and connect again there")
                 external.start(scope)
                 defogSwitch.reset()
                 if (_defogLog.value) log(
@@ -985,6 +1020,7 @@ class LoggerEngine(private val app: Application) {
                 val picked = _selected.value.filter { it in sup }.mapNotNull { byId[it] }
                 val outside = picked.filterIsInstance<LoggerParam.External>()
                 val chosen = picked.filter { it !is LoggerParam.External }
+                    .ifEmpty { if (deckWatching && VEHICLE_SPEED in sup) listOfNotNull(byId[VEHICLE_SPEED]) else emptyList() }
                 // While a timer or dyno run is armed, only what it needs is read (unless recording),
                 // so it comes as often as possible.
                 val perfParams = perf.needs().filter { it in sup }.mapNotNull { byId[it] }
@@ -1024,10 +1060,13 @@ class LoggerEngine(private val app: Application) {
                     // While recording, also read what tells whether the car is on.
                     val watchIds = (if (writer == null) emptyList() else IGNITION_IDS) +
                         (if (_defogLog.value) listOf(DEFOGGER) else emptyList())
-                    val watch = watchIds
-                        .filter { it in sup }.mapNotNull { byId[it] }
+                    fun readable(ids: List<String>) = ids.filter { it in sup }.mapNotNull { byId[it] }
                         .filter { d?.viaK(it) != true && (d == null || it.id !in d.rejectedParams) }
-                        .takeIf { s.fitsWith(if (d == null) params else params.filterNot(d::viaK), it) }.orEmpty()
+                    fun fits(p: List<LoggerParam>) = s.fitsWith(if (d == null) params else params.filterNot(d::viaK), p)
+                    val forLog = readable(watchIds).takeIf(::fits).orEmpty()
+                    val forDeck = if (deckWatching) readable(DECK_IDS) else emptyList()
+                    // If the deck's two would need a request of their own, they're read once a second.
+                    val watch = if (fits(forLog + forDeck) || SystemClock.elapsedRealtime() - deckReadAt >= 1000) (forLog + forDeck).distinct() else forLog
                     val extra = (watch + perfParams.filter { d?.viaK(it) != true }).distinct().filter { it !in params }
                     val all = when {
                         extra.isEmpty() -> d?.poll(params, fast, units) ?: s.poll(params, fast, units)
@@ -1037,6 +1076,11 @@ class LoggerEngine(private val app: Application) {
                         else -> d.poll(params + extra, fast, units)
                     }
                     val show = screen.due(SystemClock.elapsedRealtime())
+                    if (deckWatching) all[VEHICLE_SPEED]?.takeIf { it.error == null }?.let {
+                        deckReadAt = SystemClock.elapsedRealtime()
+                        parkedWatch.update(deckReadAt, it.value)
+                        deckRpm = all[ENGINE_SPEED]?.value ?: Double.NaN
+                    }
                     val values = all - extra.map { it.id }.toSet() + external.readings(outside, units)
                     _fastPollActive.value = d?.fastPollActive ?: s.fastPollActive
                     if (show) _kRate.value = d?.kRate ?: 0.0
@@ -1391,6 +1435,8 @@ class LoggerEngine(private val app: Application) {
         /** How often the screen is given new readings. */
         private const val SCREEN_MS = 50L
         private const val ENGINE_SPEED = "P8"
+        private const val VEHICLE_SPEED = PerfController.SPEED
+        private val DECK_IDS = listOf(VEHICLE_SPEED, ENGINE_SPEED)
         private const val IGNITION_SWITCH = "S7"
         private val IGNITION_IDS = listOf(ENGINE_SPEED, IGNITION_SWITCH)
         /** RomRaider's logger-control switch. */
